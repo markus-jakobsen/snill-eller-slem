@@ -12,18 +12,21 @@ const REPO = path.join(DATA, 'repo');
 const lesRå = (sti) => fs.readFileSync(sti, 'utf8').replace(/\r\n/g, '\n');
 const lesTekst = (...deler) => lesRå(path.join(DATA, ...deler));
 
-// Hver pull request ligger i data/pr/<nummer>/. Uten nummer gjelder det #212.
-const STANDARD_PR = '212';
+// Hver pull request ligger i data/pr/<nummer>/. Nummeret må alltid oppgis.
+const prTekst = (nr, fil) => lesTekst('pr', nr, fil);
 
 export function finnPr(pr) {
-  if (pr === undefined || pr === null || pr === '') return STANDARD_PR;
   const alle = fs
     .readdirSync(path.join(DATA, 'pr'))
     .filter((n) => /^\d+$/.test(n))
     .sort((a, b) => Number(a) - Number(b));
+  const pullRequestene = alle.map((n) => `#${n}`).join(', ');
+  if (pr === undefined || pr === null || pr === '') {
+    throw new Error(`Oppgi pr, nummeret på pull requesten. Pull requestene er: ${pullRequestene}`);
+  }
   const s = String(pr).trim().replace(/^#/, '');
   if (alle.includes(s)) return s;
-  throw new Error(`Fant ikke PR «${pr}». Pull requestene er: ${alle.map((n) => `#${n}`).join(', ')}`);
+  throw new Error(`Fant ikke PR «${pr}». Pull requestene er: ${pullRequestene}`);
 }
 
 // Deler diffen opp per fil og setter linjenummeret i filen etter endringen foran
@@ -32,7 +35,7 @@ export function finnPr(pr) {
 //   -     | const x = ...     fjernet, finnes ikke etter endringen
 //      17 | ...               uendret
 export function lesDiffen(nr) {
-  let tekst = lesTekst('pr', nr, 'endring.diff');
+  let tekst = prTekst(nr, 'endring.diff');
   if (tekst.endsWith('\n')) tekst = tekst.slice(0, -1);
   const filer = [];
   let fil = null;
@@ -93,18 +96,19 @@ export const lesPr = {
     name: 'les_pr',
     description:
       'Leser en pull request: tittel, forfatter og beskrivelsen av hva den gjør, pluss listen over endrede filer ' +
-      '(status ny eller endret, og antall linjer lagt til og fjernet). Beskrivelsen er det forfatteren sier, ikke nødvendigvis det koden gjør. Uten pr: #212. Et nummer som ikke finnes, gir listen over pull requestene.',
+      '(status ny eller endret, og antall linjer lagt til og fjernet). Beskrivelsen er det forfatteren sier, ikke nødvendigvis det koden gjør. Et nummer som ikke finnes, gir listen over pull requestene.',
     input_schema: {
       type: 'object',
       properties: {
-        pr: { type: 'number', description: 'Nummeret på pull requesten, f.eks. 213. Utelat for #212.' },
+        pr: { type: 'number', description: 'Nummeret på pull requesten, f.eks. 213.' },
       },
+      required: ['pr'],
     },
   },
   kjør: async ({ pr } = {}) => {
     const nr = finnPr(pr);
     return {
-      beskrivelse: lesTekst('pr', nr, 'beskrivelse.md'),
+      beskrivelse: prTekst(nr, 'beskrivelse.md'),
       filer: lesDiffen(nr).map(({ fil, status, lagt_til, fjernet }) => ({ fil, status, lagt_til, fjernet })),
     };
   },
@@ -116,13 +120,14 @@ export const lesDiff = {
     description:
       'Leser endringene i en pull request som unified diff. Uten fil: hele diffen. Med fil (hele stien eller filnavnet): bare den filen. ' +
       'Foran hver linje står linjenummeret i filen etter endringen, så funn kan oppgis med fil og linje. ' +
-      'Linjer med + er lagt til, linjer med - er fjernet og har ikke nummer. Diffen viser bare de endrede linjene og noen linjer rundt. Uten pr: #212.',
+      'Linjer med + er lagt til, linjer med - er fjernet og har ikke nummer. Diffen viser bare de endrede linjene og noen linjer rundt.',
     input_schema: {
       type: 'object',
       properties: {
         fil: { type: 'string', description: 'Filen du vil se, f.eks. src/app.js eller app.js. Utelat for hele diffen.' },
-        pr: { type: 'number', description: 'Nummeret på pull requesten, f.eks. 213. Utelat for #212.' },
+        pr: { type: 'number', description: 'Nummeret på pull requesten, f.eks. 213.' },
       },
+      required: ['pr'],
     },
   },
   kjør: async ({ fil, pr } = {}) => {

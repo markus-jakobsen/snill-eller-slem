@@ -14,7 +14,6 @@ console.log(`\n🎄 ${oppgave}\n`);
 // Ender en PR på «sjekkes to ganger», kjører gjennomga en andre runde av seg selv.
 const levert = await gjennomga(oppgave);
 
-// Bare det mennesket trenger. Detaljene ligger i logg/anmeldelse-<pr>-detaljer.md,
-// og målingen mot fasiten kjøres med npm run maling.
+// Bare det mennesket trenger. Detaljene ligger i logg/anmeldelse-<pr>-detaljer.md.
 if (!levert.length) console.log('\n⚠ Verksmesteren leverte ingen anmeldelse med lever_anmeldelse.');
 for (const a of levert) console.log(`\n${'─'.repeat(60)}\n${somTekst(a)}\n`);

@@ -12,19 +12,19 @@ import { kjørAgent } from './agent.js';
 //   med kjør: null.
 // Låser et verktøy med pr-parameter til én pull request. Nissen ser ikke pr i
 // skjemaet, og et pr den likevel sender, overstyres. Da kan ikke en nisse lese
-// en annen PR, verken fordi nummeret mangler (og les_diff faller tilbake til
-// #212) eller fordi den gjetter feil.
+// en annen PR, verken fordi den glemmer nummeret eller fordi den gjetter feil.
 export function bindPr(verktøy, pr) {
   const skjema = verktøy.definisjon.input_schema ?? {};
   if (!verktøy.kjør || !skjema.properties || !('pr' in skjema.properties)) return verktøy;
   const { pr: _, ...properties } = skjema.properties;
-  const required = (skjema.required ?? []).filter((k) => k !== 'pr');
+  const { required: alleKrav, ...resten } = skjema;
+  const required = (alleKrav ?? []).filter((k) => k !== 'pr');
   return {
     ...verktøy,
     definisjon: {
       ...verktøy.definisjon,
-      description: `${verktøy.definisjon.description.replace(/\s*Uten pr: #\d+\./g, '')} Gjelder alltid PR #${pr}.`,
-      input_schema: { ...skjema, properties, ...(required.length ? { required } : {}) },
+      description: `${verktøy.definisjon.description} Gjelder alltid PR #${pr}.`,
+      input_schema: { ...resten, properties, ...(required.length ? { required } : {}) },
     },
     kjør: async (input = {}) => verktøy.kjør({ ...input, pr }),
   };
