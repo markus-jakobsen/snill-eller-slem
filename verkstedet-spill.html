@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<title>Nisseverkstedet · Snill eller slem</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Spillvisningen: verkstedet som "gameplay". Ingen styrer noe; agentene er spillerne.
+  Alt som skjer, kommer fra logg/verksted.js (samme fil som verkstedet.html leser).
+
+  Åpne filen i nettleseren og start verkstedet i en terminal.
+  ?replay                   spill av siste kjøring på nytt
+  ?replay&fart=2            dobbel fart
+  ?logg=demo/eksempel-logg.js&replay   øv med eksempelkjøringen (nivå 3)
+  R = reprise · M = lyd av/på · klikk = slå på lyd
+-->
+<style>
+  :root { --mono: "Cascadia Mono", Consolas, "Courier New", monospace; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0d0a12; overflow: hidden; }
+  #ramme { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+  #skjerm { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  #lag { position: absolute; inset: 0; pointer-events: none; font-family: var(--mono); color: #fff; }
+  .pix { text-transform: uppercase; font-weight: 800; letter-spacing: 1px; text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+
+  /* HUD */
+  #hud { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; gap: 1.2vh; padding: 1vh 1.4vh; }
+  .panel { background: #22160ee8; border: 3px solid #000; box-shadow: inset 0 0 0 2px #9a7a3a; padding: .6vh 1vh; }
+  #niva { font-size: 1.5vh; } #niva b { display: block; font-size: 2.1vh; color: #ffd166; }
+  #niva span { color: #c9b8e0; }
+  #billetter { flex: 1; display: flex; gap: .8vh; min-height: 7vh; }
+  .billett { width: 15vh; background: #fff6df; color: #2a1d12; border: 3px solid #000; box-shadow: 0 .5vh 0 #0006; padding: .4vh .6vh; font-size: 1.15vh; line-height: 1.2; position: relative; animation: slipp .35s cubic-bezier(.3,1.6,.5,1); transition: opacity .6s, transform .6s; }
+  .billett::before { content: ""; position: absolute; left: -3px; right: -3px; top: -3px; height: .8vh; background: var(--f); border: 3px solid #000; border-bottom: 0; }
+  .billett .hvem { margin-top: .6vh; font-weight: 800; font-size: 1.3vh; }
+  .billett .hva { opacity: .75; height: 2.8vh; overflow: hidden; }
+  .billett .bar { height: .8vh; background: #0002; margin-top: .4vh; border: 2px solid #000; }
+  .billett .bar i { display: block; height: 100%; width: 0; background: #3ccf6e; transition: width .3s; }
+  .billett.sent .bar i { background: #ff9f1c; } .billett.sent.veldig .bar i { background: #ff4d5e; }
+  .billett.ferdig { transform: translateY(-1vh) scale(.95); opacity: 0; }
+  .billett.ferdig::after { content: "✔"; position: absolute; right: .4vh; top: .8vh; font-size: 2.4vh; color: #1c9b55; }
+  #tall { display: grid; grid-template-columns: repeat(4, auto); gap: .4vh 1.4vh; font-size: 1.2vh; text-align: right; }
+  #tall b { display: block; font-size: 2.2vh; color: #fff; }
+  #tall span { color: #c9b8e0; }
+
+  /* Navnelapper, bobler, flytetekst */
+  .skilt { position: absolute; transform: translate(-50%, -100%); font-size: 1.45vh; padding: .25vh .8vh; background: #120d18f0; border: 3px solid var(--f); box-shadow: inset 0 0 0 1px #000, .3vh .3vh 0 #000a; color: var(--f); white-space: nowrap; font-weight: 800; }
+  .skilt.tom { opacity: .55; font-size: 1.15vh; }
+  .skilt.liten { font-size: 1.05vh; padding: .1vh .5vh; border-width: 2px; }
+  .skilt small { display: block; font-size: .78em; font-weight: 600; text-transform: none; letter-spacing: 0; opacity: .85; text-align: center; }
+  .skilt.stasjon { font-size: 1.4vh; padding: .15vh .7vh; border-width: 2px; text-align: center; }
+  .skilt.ny { animation: skiltinn .6s cubic-bezier(.3,1.8,.5,1); }
+  @keyframes skiltinn { from { transform: translate(-50%, -100%) scale(1.8); background: var(--f); color: #000; } }
+  .lapp { position: absolute; transform: translate(-50%, 0); font-size: 1.15vh; padding: .1vh .5vh; background: #000c; border: 2px solid var(--f); color: var(--f); white-space: nowrap; font-weight: 800; }
+  .boble { position: absolute; transform: translate(-50%, -100%); max-width: 30vh; background: #fff; color: #1a1420; border: 3px solid #000; box-shadow: .4vh .4vh 0 #0008; padding: .5vh .8vh; font-size: 1.25vh; line-height: 1.3; animation: pop .25s cubic-bezier(.3,1.7,.5,1); }
+  .boble b { color: var(--f); filter: brightness(.7); display: block; font-size: 1.1vh; }
+  .boble::after { content: ""; position: absolute; left: 50%; bottom: -1.2vh; border: .6vh solid transparent; border-top-color: #000; transform: translateX(-50%); }
+  .boble.emoji { font-size: 2.6vh; line-height: 1.1; padding: .15vh .5vh; max-width: none; white-space: nowrap; border-radius: 1vh; }
+  .flyt { position: absolute; transform: translate(-50%, 0); font-size: 1.6vh; animation: opp 1.4s ease-out forwards; white-space: nowrap; }
+  #banner { z-index: 15; position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); font-size: 6vh; color: #ffd166; opacity: 0; white-space: nowrap; }
+  #banner.vis { animation: banner 2.2s ease-out forwards; }
+  #stempel { z-index: 15; position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%) rotate(-10deg) scale(3); opacity: 0; font-size: 11vh; padding: 1vh 4vh; border: 1.4vh solid currentColor; background: #0d0a12cc; white-space: nowrap; }
+  #stempel small { display: block; font-size: 2.4vh; text-align: center; letter-spacing: 2px; }
+  #stempel.vis { animation: stempel .45s cubic-bezier(.2,1.4,.4,1) forwards; }
+  #stempel.slem { color: #ff4d5e; } #stempel.snill { color: #3ccf6e; } #stempel.usikker { color: #ffc145; }
+
+  /* Nærbilder: kinostriper og undertekst */
+  #ramme { overflow: hidden; }
+  .stripe { position: absolute; left: 0; right: 0; height: 0; background: #000; z-index: 12; transition: height .5s ease; }
+  #stripe-topp { top: 0; } #stripe-bunn { bottom: 0; }
+  body.naerbilde .stripe { height: 7%; }
+  #hud { transition: opacity .4s; }
+  body.naerbilde #hud, body.naerbilde .skilt { opacity: 0; }
+  #undertekst { position: absolute; left: 50%; bottom: 9%; transform: translate(-50%, 2vh); opacity: 0; z-index: 13; transition: opacity .4s, transform .4s; font-size: 2.2vh; padding: .8vh 2.2vh; background: #1a120cee; border: 3px solid #c9a24a; box-shadow: inset 0 0 0 2px #5a3d1a, .4vh .4vh 0 #000a; color: #f4e2b8; white-space: nowrap; }
+  #undertekst small { display: block; font-size: 1.5vh; color: #c9a24a; margin-top: .3vh; text-transform: none; letter-spacing: 0; }
+  body.naerbilde #undertekst { opacity: 1; transform: translate(-50%, 0); }
+
+  /* Tittel og sluttkort */
+  .kort { z-index: 20; position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(#2a1a0edd, #0b0705f4); text-align: center; transition: opacity .6s; }
+  .kort.skjult { opacity: 0; }
+  .kort h1 { font-size: 8vh; margin: 0; color: #ffd166; }
+  .kort h2 { font-size: 3vh; margin: 1vh 0 4vh; color: #ff6fa8; }
+  .blink { animation: blink 1s steps(2) infinite; font-size: 2.4vh; }
+  .hint { margin-top: 3vh; font-size: 1.4vh; color: #9b8bb0; }
+  #nedtelling { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); font-size: 18vh; color: #fff; }
+  #slutt .rad { display: grid; grid-template-columns: auto auto; gap: 1vh 4vh; font-size: 2.4vh; text-align: left; margin: 3vh auto; }
+  #slutt .rad b { color: #ffd166; text-align: right; }
+  body.naerbilde #banner { opacity: 0; }
+  #lydhint { position: absolute; right: 1.4vh; bottom: 1.2vh; font-size: 1.2vh; color: #9b8bb0; }
+  #lydhint.av { font-size: 1.8vh; color: #ffd166; background: #2a1a0ecc; border: 0.25vh solid #b8962e; padding: 0.6vh 1.2vh; animation: blinkLyd 1.2s steps(2) infinite; }
+  @keyframes blinkLyd { 50% { opacity: .55; } }
+  .kort .startknapp { display: inline-block; margin-top: 2vh; font-size: 3.2vh; color: #1a0f08; background: #ffd166; border: 0.4vh solid #b8962e; padding: 1.2vh 3vh; cursor: pointer; animation: blinkLyd 1.2s steps(2) infinite; }
+
+  @keyframes slipp { from { transform: translateY(-6vh) rotate(-6deg); } }
+  @keyframes pop { from { transform: translate(-50%, -80%) scale(.4); opacity: 0; } }
+  @keyframes opp { to { transform: translate(-50%, -6vh); opacity: 0; } }
+  @keyframes banner { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.3); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 25% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%); } }
+  @keyframes stempel { to { opacity: 1; transform: translate(-50%, -50%) rotate(-10deg) scale(1); } }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="ramme">
+  <canvas id="skjerm"></canvas>
+  <div id="lag">
+    <div id="hud">
+      <div class="panel pix" id="niva"><b>Nisseverkstedet</b><span id="prnavn">Venter på PR …</span></div>
+      <div id="billetter"></div>
+      <div class="panel pix" id="tall">
+        <div><b id="t-tid">0:00</b><span>tid</span></div>
+        <div><b id="t-nisser">0</b><span>nisser</span></div>
+        <div><b id="t-verktoy">0</b><span>verktøy</span></div>
+        <div><b id="t-tokens">0</b><span>🪙 tokens</span></div>
+      </div>
+    </div>
+    <div class="stripe" id="stripe-topp"></div><div class="stripe" id="stripe-bunn"></div>
+    <div id="undertekst" class="pix"></div>
+    <div id="banner" class="pix"></div>
+    <div id="stempel" class="pix"></div>
+    <div id="nedtelling" class="pix"></div>
+    <div id="lydhint" class="pix av">🔇 Klikk for lyd · M · R = reprise</div>
+    <div class="kort pix" id="tittel">
+      <div>
+        <h1>Nisseverkstedet</h1>
+        <h2>Snill eller slem?</h2>
+        <div class="blink">Venter på neste pull request …</div>
+        <div class="hint" id="tittelhint">Start verkstedet i terminalen: npm start</div>
+      </div>
+    </div>
+    <div class="kort pix skjult" id="slutt" style="display:none">
+      <div>
+        <h1 id="slutt-tittel">Nivå fullført!</h1>
+        <h2 id="slutt-dom"></h2>
+        <div class="rad" id="slutt-rad"></div>
+        <div class="hint">R = reprise</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="demo/spill-lyd.js"></script>
+<script>
+'use strict';
+// ======================================================================
+// Oppsett
+// ======================================================================
+const BW = 480, BH = 270;                 // lav oppløsning, skaleres opp med skarpe piksler
+const params = new URLSearchParams(location.search);
+const LOGG = params.get('logg') || 'logg/verksted.js';
+const FART = Number(params.get('fart')) || 1;
+let replay = params.has('replay');
+
+const lerret = document.getElementById('skjerm');
+lerret.width = BW; lerret.height = BH;
+const gVis = lerret.getContext('2d');
+gVis.imageSmoothingEnabled = false;
+const verdenLerret = document.createElement('canvas'); verdenLerret.width = BW; verdenLerret.height = BH;
+const g = verdenLerret.getContext('2d');
+g.imageSmoothingEnabled = false;
+const lag = document.getElementById('lag');
+const ramme = document.getElementById('ramme');
+const $ = (id) => document.getElementById(id);
+const lyd = (navn, valg) => { try { window.Lyd && Lyd.spill(navn, valg); } catch {} };
+
+const FARGER = {
+  verksmesteren: '#ffc533', sikkerhetsnissen: '#3d8bff', lesbarhetsnissen: '#ff6fa8',
+  testnissen: '#3ccf6e', kontrollnissen: '#a46bff',
+};
+const EKSTRA = ['#ff9f1c', '#2ec4b6', '#e71d36', '#c0f'];
+
+// ======================================================================
+// Kamera: perspektiv, vippet ned mot gulvet (rom 20 × 12, høyde opp)
+// ======================================================================
+const ROM = { b: 20, d: 12, h: 3.2 };
+const VIPP = 52 * Math.PI / 180;
+const KAM = { x: ROM.b / 2, z: ROM.d / 2 + 0.6, D: 26, F: 1, ox: BW / 2, oy: 0 };
+const FW = { y: -Math.sin(VIPP), z: -Math.cos(VIPP) };   // fremover
+const UP = { y: Math.cos(VIPP), z: -Math.sin(VIPP) };    // opp på skjermen
+const POS = { x: KAM.x, y: KAM.D * Math.sin(VIPP), z: KAM.z + KAM.D * Math.cos(VIPP) };
+
+function rå(x, y, z) {
+  const vx = x - POS.x, vy = y - POS.y, vz = z - POS.z;
+  const dyb = vy * FW.y + vz * FW.z;
+  return { sx: vx / dyb, sy: (vy * UP.y + vz * UP.z) / dyb, dyb };
+}
+(function tilpassKamera() {
+  const v = rå(0, 0, ROM.d), h = rå(ROM.b, 0, ROM.d);
+  const fw = (BW * 0.98) / (h.sx - v.sx);
+  const topp = rå(0, ROM.h, 0), bunn = rå(0, 0, ROM.d);
+  const fh = (BH - 46) / (topp.sy - bunn.sy);
+  KAM.F = Math.min(fw, fh);
+  KAM.oy = BH - 2 + bunn.sy * KAM.F;
+})();
+function P(x, y, z) {
+  const r = rå(x, y, z);
+  return [KAM.ox + r.sx * KAM.F, KAM.oy - r.sy * KAM.F];
+}
+
+// ======================================================================
+// Tegnehjelpere
+// ======================================================================
+function poly(pkt, farge, kant) {
+  g.beginPath();
+  pkt.forEach(([x, y, z], i) => { const [sx, sy] = P(x, y, z); i ? g.lineTo(sx, sy) : g.moveTo(sx, sy); });
+  g.closePath(); g.fillStyle = farge; g.fill();
+  if (kant) { g.strokeStyle = kant; g.lineWidth = 1; g.stroke(); }
+}
+function mørk(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (s) => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * k)));
+  return `rgb(${f(16)},${f(8)},${f(0)})`;
+}
+// Kloss: x0..x1, z0..z1, høyde h fra y0. Viser topp, front og siden mot kameraet.
+function kloss(x0, x1, z0, z1, h, farge, y0 = 0, topp) {
+  const y1 = y0 + h, kant = 'rgba(0,0,0,.45)';
+  if (x1 < KAM.x) poly([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], mørk(farge, 0.62), kant);
+  if (x0 > KAM.x) poly([[x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]], mørk(farge, 0.62), kant);
+  poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], mørk(farge, 0.78), kant);
+  poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], topp || farge, kant);
+}
+function frontRute(x0, x1, y0, y1, z, farge) { poly([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], farge); }
+function toppRute(x0, x1, z0, z1, y, farge) { poly([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], farge); }
+function px(x, y, w, h, c) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); }
+
+// ======================================================================
+// Rommet (statisk del tegnes én gang til et eget lerret)
+// ======================================================================
+const statisk = document.createElement('canvas'); statisk.width = BW; statisk.height = BH;
+function tegnRom() {
+  const gl = statisk.getContext('2d');
+  const F = (pkt, farge, kant) => polyG(gl, pkt, farge, kant);
+  gl.fillStyle = '#0b0705'; gl.fillRect(0, 0, BW, BH);
+  // bakvegg: liggende, slitte planker med skjøter og knaster
+  F([[0, 0, 0], [ROM.b, 0, 0], [ROM.b, ROM.h, 0], [0, ROM.h, 0]], '#3a281b');
+  for (let y = 0, i = 0; y < ROM.h; y += 0.32, i++) {
+    F([[0, y, 0], [ROM.b, y, 0], [ROM.b, y + 0.3, 0], [0, y + 0.3, 0]], ['#46321f', '#3c2a1c', '#4a3421', '#402d1d'][i % 4]);
+    F([[0, y + 0.3, 0], [ROM.b, y + 0.3, 0], [ROM.b, y + 0.32, 0], [0, y + 0.32, 0]], '#1f140c');
+    for (let x = ((i * 3.7) % 4) + 0.8; x < ROM.b; x += 3.6 + (i % 3) * 0.7) F([[x, y, 0], [x + 0.04, y, 0], [x + 0.04, y + 0.3, 0], [x, y + 0.3, 0]], '#24170e');
+    for (let x = ((i * 5.3) % 6) + 1.5; x < ROM.b; x += 6.1) F([[x, y + 0.12, 0], [x + 0.1, y + 0.12, 0], [x + 0.1, y + 0.17, 0], [x, y + 0.17, 0]], '#2a1a10');
+  }
+  // sidevegger: stående planker
+  for (const xv of [0, ROM.b]) {
+    for (let z = 0, i = 0; z < ROM.d; z += 0.6, i++) F([[xv, 0, z], [xv, 0, z + 0.57], [xv, ROM.h, z + 0.57], [xv, ROM.h, z]], i % 2 ? '#36261a' : '#2e2016');
+  }
+  // døra i venstre vegg står åpen mot snønatta
+  F([[0, 0, 8.9], [0, 0, 11.3], [0, 2.4, 11.3], [0, 2.4, 8.9]], '#24170e');
+  F([[0, 0, 9.15], [0, 0, 11.05], [0, 2.15, 11.05], [0, 2.15, 9.15]], '#14274a');
+  F([[0, 0, 9.15], [0, 0, 11.05], [0, 0.45, 11.05], [0, 0.6, 9.15]], '#dfe9f5');
+  F([[0, 0.45, 9.6], [0, 1.4, 10.0], [0, 0.45, 10.4]], '#0d1c36');
+  // gulv: brede, mørke planker
+  for (let z = 0; z < ROM.d; z += 0.5) {
+    for (let x = -1.25; x < ROM.b + 1; x += 2.5) {
+      const forskj = ((z * 2) % 2) ? 1.25 : 0;
+      const x0 = Math.max(0, x - forskj), x1 = Math.min(ROM.b, x + 2.5 - forskj);
+      if (x1 <= x0) continue;
+      const tone = ['#5c3d27', '#53361f', '#603f28', '#573a24'][Math.floor(x + z * 3) & 3];
+      F([[x0, 0, z], [x1, 0, z], [x1, 0, z + 0.5], [x0, 0, z + 0.5]], tone, 'rgba(0,0,0,.28)');
+    }
+  }
+  // høvelflis ved arbeidsbenken og kontorene
+  let frø = 7;
+  const tilf = () => { frø = (frø * 9301 + 49297) % 233280; return frø / 233280; };
+  for (const [cx, cz, n] of [[1.5, 6.9, 22], [3.9, 8.3, 6], [7.95, 8.3, 6], [12.05, 8.3, 6], [16.1, 8.3, 6]]) {
+    for (let i = 0; i < n; i++) {
+      const [sx, sy] = P(cx + (tilf() - 0.5) * 1.6, 0.005, cz + (tilf() - 0.5) * 1.2);
+      gl.fillStyle = tilf() < 0.5 ? '#a8824e' : '#8f6a3e'; gl.fillRect(Math.round(sx), Math.round(sy), tilf() < 0.3 ? 2 : 1, 1);
+    }
+  }
+  // teppe foran verksmesteren
+  F([[7.4, 0.01, 3.8], [12.6, 0.01, 3.8], [12.6, 0.01, 5.4], [7.4, 0.01, 5.4]], '#6e1c26');
+  F([[7.6, 0.02, 3.95], [12.4, 0.02, 3.95], [12.4, 0.02, 5.25], [7.6, 0.02, 5.25]], '#b8913a');
+  F([[7.7, 0.03, 4.03], [12.3, 0.03, 4.03], [12.3, 0.03, 5.17], [7.7, 0.03, 5.17]], '#8e2431');
+  // frostede vinduer med fire ruter, snø ute og granskog
+  for (const [a, b] of VINDUER) {
+    const m = (a + b) / 2;
+    F([[a - 0.15, 1.12, 0], [b + 0.15, 1.12, 0], [b + 0.15, 2.95, 0], [a - 0.15, 2.95, 0]], '#24170e');
+    F([[a, 1.25, 0], [b, 1.25, 0], [b, 2.85, 0], [a, 2.85, 0]], '#10244a');
+    F([[a, 1.25, 0], [b, 1.25, 0], [b, 1.5, 0], [a, 1.5, 0]], '#c9d8ee');
+    for (let x = a + 0.15; x < b - 0.1; x += 0.42) F([[x - 0.18, 1.5, 0], [x + 0.18, 1.5, 0], [x, 2.0 + ((x * 7) % 0.35), 0]], '#0b1a33');
+    // frost i hjørnene
+    for (const [px0, py0, dx, dy] of [[a, 2.85, 1, -1], [b, 2.85, -1, -1], [a, 1.25, 1, 1], [b, 1.25, -1, 1], [m, 2.05, 1, 1], [m, 2.05, -1, -1], [m, 2.05, 1, -1], [m, 2.05, -1, 1]]) {
+      F([[px0, py0, 0], [px0 + dx * 0.55, py0, 0], [px0, py0 + dy * 0.45, 0]], 'rgba(215,232,255,.42)');
+      F([[px0, py0, 0], [px0 + dx * 0.28, py0, 0], [px0, py0 + dy * 0.22, 0]], 'rgba(235,244,255,.6)');
+    }
+    F([[m - 0.05, 1.25, 0], [m + 0.05, 1.25, 0], [m + 0.05, 2.85, 0], [m - 0.05, 2.85, 0]], '#24170e');
+    F([[a, 2.0, 0], [b, 2.0, 0], [b, 2.1, 0], [a, 2.1, 0]], '#24170e');
+    F([[a - 0.25, 1.04, 0], [b + 0.25, 1.04, 0], [b + 0.25, 1.14, 0], [a - 0.25, 1.14, 0]], '#5a3d27');
+  }
+}
+const VINDUER = [[4.4, 6.6], [11.6, 13.8]];
+// poly() kan tegne til et annet lerret via gRef
+const gRef = { v: null };
+function polyG(ctx, pkt, farge, kant) {
+  ctx.beginPath();
+  pkt.forEach(([x, y, z], i) => { const [sx, sy] = P(x, y, z); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+  ctx.closePath(); ctx.fillStyle = farge; ctx.fill();
+  if (kant) { ctx.strokeStyle = kant; ctx.lineWidth = 1; ctx.stroke(); }
+}
+
+// ======================================================================
+// Stasjoner
+// ======================================================================
+const ST = {
+  postkasse: { x0: 2.95, x1: 3.75, z0: 0, z1: 0.3, sta: [3.35, 0.8], navn: '📬 postkassen' },
+  regelbok: { x0: 0.8, x1: 2.0, z0: 3.6, z1: 4.5, sta: [2.8, 4.2], navn: '📖 regelboka' },
+  arkiv: { x0: 17.4, x1: 19.3, z0: 0.4, z1: 1.6, sta: [18.2, 2.6], navn: '🗄️ arkivet' },
+  sokeskap: { x0: 18.3, x1: 19.5, z0: 6.0, z1: 7.3, sta: [18.9, 8.0], navn: '🔦 søkeskapet' },
+  kamin: { x0: 14.35, x1: 16.65, z0: 0, z1: 0.8 },
+  slede: { x0: 15.2, x1: 17.9, z0: 10.4, z1: 11.3, sta: [16.4, 9.85], navn: '🛷 GitHub-sleden' },
+  verktoykasse: { x0: 1.1, x1: 2.4, z0: 9.6, z1: 10.4, sta: [3.1, 10.2], navn: '🧰 verktøykassen' },
+  kaffe: { x0: 0.3, x1: 2.4, z0: 0.15, z1: 1.35, sta: [1.6, 2.2], navn: '☕ kaffemaskinen' },
+  diffband: { x0: 5.6, x1: 14.4, z0: 10.5, z1: 11.4, sta: [7.2, 9.8], navn: '🧾 diff-båndet' },
+  bord: { x0: 7.6, x1: 12.4, z0: 2.4, z1: 3.4 },
+};
+const VERKTOY_STASJON = {
+  les_pr: 'postkasse', les_retningslinjer: 'regelbok', les_fil: 'arkiv', finn_bruk: 'sokeskap', les_diff: 'diffband',
+};
+function stasjonFor(verktoy) {
+  if (VERKTOY_STASJON[verktoy]) return VERKTOY_STASJON[verktoy];
+  if (/github|post|kommentar|pr_kom/i.test(verktoy)) return 'slede';
+  return 'verktoykasse';
+}
+// Ett kontor per nisse (fargekodet, med navneskilt). Flere enn fire nisser får en ledig plass uten kontor.
+const KONTORER = [[3.9, 7.0], [7.95, 7.0], [12.05, 7.0], [16.1, 7.0]];
+const EKSTRAPLASS = [[6.4, 9.0], [13.6, 9.0]];
+const kontorEier = [];
+const MESTER_HJEM = [10, 1.9];
+const DOR = [0.5, 10.1];
+// Overleveringsdisken: 4 plasser på toppen (flere stables). Verksmesteren står bak (mot bordet), nissene foran.
+const HYLLE = { x0: 8.1, x1: 11.9, z0: 4.0, z1: 4.5, rute: 0.95, h: 0.5, bak: 3.68, foran: 4.95 };
+const hylleX = (plass) => HYLLE.x0 + HYLLE.rute / 2 + (plass % 4) * HYLLE.rute;
+function ledigPlass() {
+  for (let i = 0; i < 12; i++) if (!verden.hylle.some((p) => p.plass === i)) return i;
+  return verden.hylle.length % 12;
+}
+// Verksmesterens bord står midt i rommet: ruter som krysser det, går rundt.
+const BORDSONE = { x0: 7.3, x1: 12.7, z0: 2.15, z1: 3.6 };
+function kryssBord(x0, z0, x1, z1) {
+  const B = BORDSONE, dx = x1 - x0, dz = z1 - z0;
+  let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-dx, x0 - B.x0], [dx, B.x1 - x0], [-dz, z0 - B.z0], [dz, B.z1 - z0]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return t1 - t0 > 0.01;
+}
+
+// Kaffemaskinen som pikselsprite (20 × 27). Sifrene er vann (1–4) og kaffe (5–8) som fylles etter nivå.
+const KAFFE_SPRITE = [
+  '...KKKKKKKKKKKKKK...',
+  '..KhhhhhhhhhhhhhhK..',
+  '..KRRRRRRRRRRRRRRK..',
+  '..KrrrrrrrrrrrrrrK..',
+  '...K11111111111gK...',
+  '...K22222222222gK...',
+  '...K33333333333gK...',
+  '...K44444444444gK...',
+  '..KKKKKKKKKKKKKKKK..',
+  '..KhhhhhhhhhhhhhhK..',
+  '..KRRRRRRRRRRRRRRK..',
+  '..KrrrrrrrrrrRRRRK..',
+  '..KBBBBBBBBK..KRrK..',
+  '..KBbbbbbbBK..KRrK..',
+  '...KBBBBBK....KRrK..',
+  '....KBBBK.....KRrK..',
+  '.....KdK......KRrK..',
+  '...KKKKKKK....KRrK..',
+  '..KG55555GKKK.KRrK..',
+  '..KG66666GK.K.KRrK..',
+  '..KG77777GK.K.KRrK..',
+  '..KG88888GKKK.KRrK..',
+  '...KKKKKKK....KRrK..',
+  '.KhhhhhhhhhhhhhhhhK.',
+  '.KRRRRRRRRRRRLLRRRK.',
+  '.KrrrrrrrrrrrrrrrrK.',
+  '..KKKKKKKKKKKKKKKK..',
+];
+function tegnKaffemaskin(o) {
+  const brygger = verden.lyser.kaffe > t();
+  const [ax, ay] = P((o.x0 - 0.1 + o.x1) / 2 - 0.3, 0.7, (o.z0 + o.z1) / 2 + 0.1);
+  const H = KAFFE_SPRITE.length, x0 = Math.round(ax) - 10, y0 = Math.round(ay) - H + 1;
+  const vann = Math.round(verden.kaffeVann * 4), kanne = Math.round(verden.kaffeKanne * 4);
+  const blink = Math.floor(t() * 6) % 2;
+  const pal = {
+    K: '#1a1a1a', R: '#c8102e', r: '#8e0b20', h: '#ee4a5f', B: '#2b2b2b', b: '#5a3a24', g: '#e6f3ff', G: '#e6f3ff',
+    L: brygger ? (blink ? '#ff3b30' : '#ff8a80') : '#5a0010', d: brygger && blink ? '#6b3a1e' : '#1a1a1a',
+  };
+  const tom = '#9db8d2';
+  px(x0 + 1, y0 + H - 1, 19, 2, 'rgba(0,0,0,.35)');
+  KAFFE_SPRITE.forEach((rad, y) => {
+    for (let x = 0; x < rad.length; x++) {
+      const c = rad[x];
+      if (c === '.') continue;
+      let f = pal[c];
+      if (c >= '1' && c <= '4') { const n = +c; f = n > 4 - vann ? (n === 5 - vann ? '#8fc4ff' : '#3f86e8') : tom; }
+      else if (c >= '5' && c <= '8') { const n = +c - 4; f = n > 4 - kanne ? (n === 5 - kanne ? '#7a4424' : '#3b1d0e') : tom; }
+      px(x0 + x, y0 + y, 1, 1, f);
+    }
+  });
+  if (brygger) {
+    for (let i = 0; i < 3; i++) {
+      const fase = (t() * 1.3 + i / 3) % 1;
+      px(x0 + 6 + i * 4 + Math.round(Math.sin(t() * 4 + i) * 1.2), y0 - 1 - Math.round(fase * 9), 1, 1, `rgba(255,255,255,${(1 - fase) * 0.8})`);
+    }
+    if (blink) px(x0 + 6, y0 + 18, 1, 1, '#7a4424');
+  } else if (Math.floor(t() * 1.5) % 3 === 0) px(x0 + 6, y0 + 15 - Math.floor(t() * 6) % 3, 1, 1, 'rgba(255,255,255,.35)');
+  // to kopper på skjenken
+  const [kx, ky] = P(o.x1 - 0.45, 0.7, (o.z0 + o.z1) / 2 + 0.15);
+  for (const dx of [0, 6]) {
+    const x = Math.round(kx) + dx - 4, y = Math.round(ky);
+    px(x, y - 4, 4, 4, '#f4f4f4'); px(x, y - 4, 4, 1, '#3b1d0e'); px(x + 4, y - 3, 1, 2, '#f4f4f4'); px(x, y - 1, 4, 1, '#c9c9c9');
+  }
+}
+
+let tid = 0;                  // sekunder siden start (animasjon)
+const t = () => tid;
+
+function tegnStasjoner(liste) {
+  // Hver stasjon legges i lista med dybde (z foran) og tegnes sammen med figurene.
+  const leggTil = (z, f) => liste.push({ z, f });
+  const s = ST;
+  leggTil(0.3, () => tegnPostkasse());
+  leggTil(s.regelbok.z1, () => {
+    const o = s.regelbok;
+    kloss(o.x0 + 0.45, o.x1 - 0.45, o.z0 + 0.3, o.z1 - 0.3, 0.9, '#6b4430');
+    kloss(o.x0, o.x1, o.z0, o.z1, 0.18, '#8a5a3c', 0.9);
+    kloss(o.x0 + 0.15, o.x1 - 0.15, o.z0 + 0.15, o.z1 - 0.15, 0.08, '#f4ead2', 1.08, '#fffaf0');
+    toppRute((o.x0 + o.x1) / 2 - 0.02, (o.x0 + o.x1) / 2 + 0.02, o.z0 + 0.15, o.z1 - 0.15, 1.17, '#b22');
+  });
+  leggTil(s.arkiv.z1, () => {
+    const o = s.arkiv;
+    kloss(o.x0, o.x1, o.z0, o.z1, 2.5, '#5a3d27', 0, '#6e4b30');
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+      const y = 0.25 + i * 0.58, x0 = o.x0 + 0.12 + j * ((o.x1 - o.x0 - 0.24) / 2);
+      frontRute(x0 + 0.03, x0 + (o.x1 - o.x0 - 0.24) / 2 - 0.03, y, y + 0.48, o.z1 + 0.001, verden.lyser.arkiv > t() ? '#ffe38a' : '#6b4a30');
+      frontRute(x0 + 0.3, x0 + 0.55, y + 0.3, y + 0.36, o.z1 + 0.002, '#d8b862');
+      frontRute(x0 + 0.25, x0 + 0.6, y + 0.12, y + 0.22, o.z1 + 0.002, '#e8dcc0');
+    }
+  });
+  leggTil(s.sokeskap.z1, () => {
+    const o = s.sokeskap;
+    kloss(o.x0, o.x1, o.z0, o.z1, 1.7, '#4a2b1a', 0, '#6b4430');
+    frontRute(o.x0 + 0.1, (o.x0 + o.x1) / 2 - 0.03, 0.15, 1.55, o.z1 + 0.001, '#5c3622');
+    frontRute((o.x0 + o.x1) / 2 + 0.03, o.x1 - 0.1, 0.15, 1.55, o.z1 + 0.001, '#5c3622');
+    const flimmer = verden.lyser.sokeskap > t() ? '#fff2a8' : (Math.sin(t() * 9) > 0 ? '#ffd166' : '#ffb84d');
+    kloss(o.x0 + 0.4, o.x1 - 0.4, o.z0 + 0.4, o.z1 - 0.4, 0.4, flimmer, 1.7, flimmer);
+  });
+  leggTil(s.kamin.z1, () => tegnKamin());
+  leggTil(s.kaffe.z1, () => {
+    const o = s.kaffe;
+    kloss(o.x0 - 0.1, o.x1, o.z0, o.z1, 0.7, '#6b4430', 0, '#8a5a3c');                                   // skjenk
+    frontRute(o.x0 + 0.05, o.x1 - 0.15, 0.12, 0.58, o.z1 + 0.001, '#5c3622');
+    tegnKaffemaskin(o);
+  });
+  // Overleveringsdisken: oppdrag og svar legges her og hentes av neste i kjeden.
+  leggTil(HYLLE.z1, () => {
+    const H = HYLLE;
+    kloss(H.x0, H.x1, H.z0, H.z1, H.h, "#8a5536", 0, "#c08a5c");
+    for (let i = 0; i < 4; i++) {
+      const cx = hylleX(i);
+      frontRute(cx - 0.36, cx + 0.36, 0.08, H.h - 0.1, H.z1 + 0.001, "#4a2b1a");
+      toppRute(cx - 0.4, cx + 0.4, H.z0 + 0.06, H.z1 - 0.06, H.h + 0.001, "#b07a4e");
+    }
+    verden.hylle.filter((p) => p.synlig).sort((p, q) => p.plass - q.plass).forEach((p) => {
+      const cx = hylleX(p.plass), y = H.h + Math.floor(p.plass / 4) * 0.3, b = p.type === "svar" ? "#ffd166" : "#ffffff";
+      kloss(cx - 0.28, cx + 0.28, H.z0 + 0.07, H.z1 - 0.07, 0.3, p.farge, y, mørk(p.farge, 1.15));
+      toppRute(cx - 0.04, cx + 0.04, H.z0 + 0.07, H.z1 - 0.07, y + 0.302, b);
+      toppRute(cx - 0.28, cx + 0.28, (H.z0 + H.z1) / 2 - 0.035, (H.z0 + H.z1) / 2 + 0.035, y + 0.303, b);
+      frontRute(cx - 0.04, cx + 0.04, y, y + 0.3, H.z1 - 0.069, b);
+    });
+  });
+  leggTil(s.verktoykasse.z1, () => {
+    const o = s.verktoykasse;
+    kloss(o.x0 + 0.5, o.x0 + 0.56, (o.z0 + o.z1) / 2 - 0.03, (o.z0 + o.z1) / 2 + 0.03, 0.95, '#8a5a34', 0.3);   // sagskaft
+    kloss(o.x0 + 0.62, o.x0 + 0.9, (o.z0 + o.z1) / 2 - 0.02, (o.z0 + o.z1) / 2 + 0.02, 0.5, '#b8c0cc', 0.45);  // sagblad
+    kloss(o.x1 - 0.5, o.x1 - 0.44, (o.z0 + o.z1) / 2 - 0.03, (o.z0 + o.z1) / 2 + 0.03, 0.85, '#8a5a34', 0.3);  // hammer
+    kloss(o.x1 - 0.6, o.x1 - 0.34, (o.z0 + o.z1) / 2 - 0.06, (o.z0 + o.z1) / 2 + 0.06, 0.1, '#6e7480', 1.12);
+    kloss(o.x0, o.x1, o.z0, o.z1, 0.55, '#7a5233', 0, '#93653f');
+    frontRute(o.x0, o.x1, 0.42, 0.48, o.z1 + 0.001, '#4a3020');
+    frontRute(o.x0, o.x0 + 0.1, 0, 0.55, o.z1 + 0.002, '#6e7480'); frontRute(o.x1 - 0.1, o.x1, 0, 0.55, o.z1 + 0.002, '#6e7480');
+  });
+  leggTil(s.diffband.z1, () => {
+    const o = s.diffband;
+    kloss(o.x0, o.x1, o.z0, o.z1, 0.62, '#3b4252', 0, '#2a2f3a');
+    const fart = verden.lyser.diffband > t() ? 2.6 : 0.6;
+    for (let x = o.x0 + ((t() * fart) % 0.5); x < o.x1 - 0.1; x += 0.5) toppRute(x, x + 0.08, o.z0 + 0.08, o.z1 - 0.08, 0.621, '#4c5566');
+    for (let i = 0; i < 6; i++) {
+      const x = o.x0 + 0.2 + ((i * 1.5 + t() * fart * 0.8) % (o.x1 - o.x0 - 0.8));
+      kloss(x, x + 0.5, o.z0 + 0.2, o.z1 - 0.25, 0.04, '#f4f4f4', 0.62, i % 2 ? '#e6ffed' : '#ffeef0');
+      toppRute(x + 0.08, x + 0.42, o.z0 + 0.35, o.z0 + 0.4, 0.665, i % 2 ? '#2da44e' : '#cf222e');
+    }
+  });
+  leggTil(s.bord.z1, () => {
+    const o = s.bord;
+    kloss(o.x0, o.x1, o.z0, o.z1, 0.95, '#8a5a3c', 0, '#a8724c');
+    frontRute(o.x0 + 0.2, o.x1 - 0.2, 0.2, 0.8, o.z1 + 0.001, '#74492f');
+    // pakkehaugen
+    for (let i = 0; i < verden.haug.length; i++) {
+      const p = verden.haug[i];
+      const x = o.x0 + 0.5 + (i % 5) * 0.75, y = 0.95 + Math.floor(i / 5) * 0.42;
+      kloss(x, x + 0.5, o.z0 + 0.3, o.z0 + 0.75, 0.4, p, y, mørk(p, 1.15));
+      toppRute(x + 0.22, x + 0.28, o.z0 + 0.3, o.z0 + 0.75, y + 0.401, '#ffd166');
+    }
+    if (verden.prPaaBord && !verden.storPakke) {
+      toppRute(9.45, 10.55, o.z0 + 0.2, o.z1 - 0.2, 0.952, '#f1e3c0');
+      toppRute(9.55, 10.45, o.z0 + 0.35, o.z0 + 0.38, 0.953, '#8a7a5a');
+      toppRute(9.55, 10.3, o.z0 + 0.5, o.z0 + 0.53, 0.953, '#8a7a5a');
+      toppRute(9.55, 10.4, o.z0 + 0.65, o.z0 + 0.68, 0.953, '#8a7a5a');
+      toppRute(10.2, 10.42, o.z1 - 0.42, o.z1 - 0.25, 0.954, '#b3122a');
+    }
+    // papirruller på bordet
+    kloss(o.x0 + 0.2, o.x0 + 0.95, o.z0 + 0.25, o.z0 + 0.45, 0.2, '#c9a06a', 0.95, '#dcb67e');
+    kloss(o.x0 + 0.3, o.x0 + 1.05, o.z0 + 0.55, o.z0 + 0.75, 0.2, '#b98f5a', 0.95, '#d0a870');
+    toppRute(o.x0 + 0.55, o.x0 + 0.6, o.z0 + 0.25, o.z0 + 0.45, 1.151, '#6b4422');
+    if (verden.storPakke) {
+      const f = verden.storPakke;
+      kloss(9.3, 10.7, o.z0 + 0.15, o.z1 - 0.15, 0.9, f, 0.95, mørk(f, 1.15));
+      toppRute(9.93, 10.07, o.z0 + 0.15, o.z1 - 0.15, 1.851, '#ffd166');
+    }
+  });
+  // Kontorene: teppe, lave skillevegger i tre med en kant i nissens farge, og arbeidsbenk.
+  KONTORER.forEach(([cx, cz], i) => {
+    const eier = kontorEier[i];
+    const f = eier ? eier.farge : '#7a6f66';
+    const blink = eier && t() - eier.siden < 1.2 && Math.floor(t() * 8) % 2;
+    const kant = blink ? '#ffffff' : f;
+    const tre = '#6b4a30', treT = '#80583a';
+    const H = 0.8, B = 1.6, D = 1.0;
+    const vegg = (x0, x1, z0, z1) => { kloss(x0, x1, z0, z1, H, tre, 0, treT); kloss(x0, x1, z0, z1, 0.09, kant, H, mørk(kant, 1.2)); };
+    leggTil(cz - D, () => {
+      toppRute(cx - B, cx + B, cz - D, cz + D, 0.005, eier ? mørk(f, 0.42) : '#3a2c22');
+      toppRute(cx - B + 0.18, cx + B - 0.18, cz - D + 0.18, cz + D - 0.18, 0.008, eier ? mørk(f, 0.55) : '#46362a');
+      vegg(cx - B, cx + B, cz - D, cz - D + 0.12);
+      for (let k = -1; k <= 1; k++) frontRute(cx + k * 0.8 - 0.02, cx + k * 0.8 + 0.02, 0, H, cz - D + 0.121, '#4e3422');
+    });
+    leggTil(cz + 0.4, () => {
+      vegg(cx - B, cx - B + 0.12, cz - D + 0.12, cz + 0.4);
+      vegg(cx + B - 0.12, cx + B, cz - D + 0.12, cz + 0.4);
+    });
+    leggTil(cz + 0.6, () => {
+      kloss(cx - 0.95, cx + 0.95, cz + 0.05, cz + 0.6, 0.72, '#7a4a2c', 0, '#9a6240');
+      kloss(cx - 0.75, cx - 0.2, cz + 0.12, cz + 0.32, 0.16, '#c9a06a', 0.72, '#dcb67e');          // papirrull
+      toppRute(cx - 0.5, cx - 0.46, cz + 0.12, cz + 0.32, 0.881, '#6b4422');
+      kloss(cx - 0.1, cx + 0.12, cz + 0.36, cz + 0.5, 0.05, '#b8c0cc', 0.72);                      // meisel
+      kloss(cx + 0.25, cx + 0.75, cz + 0.12, cz + 0.22, 0.38, '#20232b', 0.72, '#30343f');         // skjerm
+      frontRute(cx + 0.29, cx + 0.71, 0.78, 1.06, cz + 0.221, eier ? mørk(f, 1.4) : '#2b2f38');
+      kloss(cx + 0.82, cx + 0.88, cz + 0.15, cz + 0.21, 0.42, '#2a2018', 0.72);                    // lampe
+      kloss(cx + 0.74, cx + 0.96, cz + 0.1, cz + 0.26, 0.1, '#d8b862', 1.1, '#ffd98a');
+    });
+  });
+  tegnVeggpynt(leggTil);
+  leggTil(s.slede.z1, () => tegnSlede());
+  const r = verden.slede.rein;
+  if (r) leggTil(ST.slede.z1 + 0.05, () => tegnRein(r));
+}
+
+// Peisen (der GitHub-røret sto). Strømpen til høyre får kull når PR-en er slem.
+function tegnKamin() {
+  const tegl = '#8e3b2e', teglT = '#a84a3a';
+  kloss(14.8, 16.2, 0, 0.4, ROM.h, tegl, 0, teglT);                      // pipe opp i taket
+  kloss(14.5, 16.5, 0, 0.65, 1.15, tegl, 0, teglT);                      // ildsted
+  for (const y of [0.28, 0.56, 0.84]) frontRute(14.5, 16.5, y, y + 0.03, 0.651, '#6e2a20');
+  for (const y of [1.5, 1.9, 2.3, 2.7]) frontRute(14.8, 16.2, y, y + 0.03, 0.401, '#6e2a20');
+  frontRute(14.95, 16.05, 0.06, 0.88, 0.652, '#1a0d08');                 // åpning
+  kloss(15.1, 15.9, 0.3, 0.5, 0.1, '#5b3a22', 0.06, '#7a4e2e');          // ved
+  for (let i = 0; i < 6; i++) {
+    const x = 15.08 + i * 0.14, hoy = 0.18 + 0.22 * Math.abs(Math.sin(t() * 7 + i * 1.9));
+    frontRute(x, x + 0.13, 0.14, 0.14 + hoy, 0.653, i % 2 ? '#ff8c1a' : '#ffb21a');
+    frontRute(x + 0.03, x + 0.1, 0.14, 0.14 + hoy * 0.55, 0.654, '#fff1a8');
+  }
+  toppRute(14.6, 16.4, 0.66, 1.5, 0.004, `rgba(255,140,40,${0.1 + 0.05 * Math.sin(t() * 9)})`);
+  if (Math.random() < 0.06) gnist(15.5, 0.5, 0.6, '#ffb21a');
+  kloss(14.35, 16.65, 0, 0.8, 0.1, '#5b3a22', 1.15, '#7a4e2e');          // peishylle
+  // to strømper, en på hver side av åpningen
+  const strompe = (x, farge, retning) => {
+    const z = 0.805;
+    frontRute(x, x + 0.24, 0.62, 1.12, z, farge);
+    frontRute(retning > 0 ? x : x - 0.14, retning > 0 ? x + 0.38 : x + 0.24, 0.5, 0.7, z, farge);
+    frontRute(x - 0.03, x + 0.27, 1.0, 1.14, z + 0.001, '#f4f4f4');
+  };
+  strompe(14.58, '#2f9e55', -1);
+  strompe(16.15, '#c81e2f', 1);
+  const k = verden.kull;
+  if (k) {
+    if (k.y > 1.05) kloss(16.17, 16.39, 0.7, 0.9, 0.2, '#1a1a1a', k.y, '#3a3a3a');
+    else { kloss(16.18, 16.38, 0.72, 0.88, 0.14, '#1a1a1a', 1.08, '#3a3a3a'); if (Math.random() < 0.05) gnist(16.28, 1.3, 0.85, '#777'); }
+  }
+}
+
+// GitHub-sleden: kommentarene pakkes som brev, et reinsdyr lander, verksmesteren spenner det for, og sleden flyr.
+const SLEDE_PARK = 15.2;
+function tegnSlede() {
+  const S = verden.slede, x = S.x, y = S.y, z0 = ST.slede.z0, z1 = ST.slede.z1;
+  if (S.fase === 'borte') return;
+  const gull = '#e0b04a', gullT = '#ffd166', rod = '#c81e2f', rodT = '#e23344';
+  for (const z of [z0, z1 - 0.08]) {
+    kloss(x - 0.1, x + 2.6, z, z + 0.08, 0.07, gull, y, gullT);                  // meier
+    kloss(x + 2.55, x + 2.72, z, z + 0.08, 0.42, gull, y, gullT);                // krøll foran
+    kloss(x + 0.3, x + 0.38, z, z + 0.08, 0.2, gull, y + 0.07);
+    kloss(x + 1.9, x + 1.98, z, z + 0.08, 0.2, gull, y + 0.07);
+  }
+  kloss(x + 0.05, x + 2.45, z0 + 0.04, z1 - 0.04, 0.45, rod, y + 0.25, rodT);    // kasse
+  frontRute(x + 0.05, x + 2.45, y + 0.62, y + 0.68, z1 - 0.039, gullT);
+  // last: brev (kommentarer) eller den store gaven
+  S.last.forEach((_, i) => {
+    const cx = x + 0.95 + (i % 3) * 0.5, cz = (z0 + z1) / 2 + ((Math.floor(i / 3) % 2) ? 0.12 : -0.12), yy = y + 0.7 + Math.floor(i / 3) * 0.12;
+    kloss(cx - 0.2, cx + 0.2, cz - 0.15, cz + 0.15, 0.1, '#f4f4f4', yy, '#ffffff');
+    toppRute(cx - 0.05, cx + 0.05, cz - 0.04, cz + 0.04, yy + 0.101, '#c81e2f');
+  });
+  if (S.gave) {
+    kloss(x + 0.9, x + 2.1, z0 + 0.12, z1 - 0.12, 0.75, S.gave, y + 0.7, mørk(S.gave, 1.15));
+    toppRute(x + 1.45, x + 1.55, z0 + 0.12, z1 - 0.12, y + 1.451, '#ffd166');
+    frontRute(x + 1.45, x + 1.55, y + 0.7, y + 1.45, z1 - 0.119, '#ffd166');
+  }
+  kloss(x + 0.05, x + 0.6, z0 + 0.04, z1 - 0.04, 0.6, rod, y + 0.7, rodT);       // seteryggen bak
+  frontRute(x + 0.05, x + 0.6, y + 1.22, y + 1.3, z1 - 0.039, gullT);
+  // seletøy mellom slede og rein
+  const r = S.rein;
+  if (r && r.spent) {
+    const [ax, ay] = P(x + 2.6, y + 0.45, (z0 + z1) / 2);
+    const [bx0, by0] = P(r.x, r.y, r.z), bx = bx0 - 2, by = by0 - 9;
+    g.strokeStyle = '#3a2412'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(Math.round(ax), Math.round(ay)); g.lineTo(Math.round(bx), Math.round(by)); g.stroke();
+    g.beginPath(); g.moveTo(Math.round(ax), Math.round(ay) + 2); g.lineTo(Math.round(bx), Math.round(by) + 2); g.stroke();
+  }
+}
+const REIN = {
+  B: '#8b5a2b', b: '#5e3a1a', L: '#d6a76c', A: '#eadbb5', N: '#ff2a2a', E: '#000', H: '#c81e2f', G: '#ffd166', w: '#f4f4f4', k: '#2a1a0e',
+  kropp: [
+    '..............A..A.A..',
+    '..............AA.AAA..',
+    '...............AAA....',
+    '...............bBBBb..',
+    '..............bBBBEBb.',
+    '..............BBBBBBBN',
+    '..............bBBBBBb.',
+    '..............bBBBb...',
+    '..w..........bBBBb....',
+    '.wwbBBBBBBBBBBBBBb....',
+    '.bBBBBBBBBBBBBBBBBb...',
+    'bBBBBBBBBBBBBBBBBBb...',
+    'bBBHHHHHHHHHHHGHBBb...',
+    'bBBLLLLLLLLLLLLLBBb...',
+    '.bLLLLLLLLLLLLLLLb....',
+  ],
+  sta: ['..bb.b........bb.b....', '..b..b........b..b....', '..k..k........k..k....'],
+  lop1: ['.bb...bb.....bb...bb..', 'b.......b...b.......b.', 'k........k.k.........k'],
+  lop2: ['...bbbb.........bbbb..', '...b..b.........b..b..', '...k..k.........k..k..'],
+};
+const REIN_AVSTAND = 3.4;
+function tegnRein(r) {
+  const [fx0, fy0] = P(r.x, r.y, r.z);
+  const fx = Math.round(fx0) - 11, fy = Math.round(fy0);
+  const flyr = r.fase === 'inn' || verden.slede.fase === 'ut';
+  const bein = flyr ? (Math.floor(t() * 10) % 2 ? REIN.lop1 : REIN.lop2) : REIN.sta;
+  const rader = [...REIN.kropp, ...bein];
+  if (r.y < 0.05) px(fx + 1, fy - 1, 20, 2, 'rgba(0,0,0,.35)');
+  else { const [sx, sy] = P(r.x, 0, r.z); px(Math.round(sx) - 8, Math.round(sy) - 1, 16, 2, 'rgba(0,0,0,.25)'); }
+  rader.forEach((rad, y) => {
+    for (let x = 0; x < rad.length; x++) if (rad[x] !== '.') px(fx + x, fy - rader.length + y, 1, 1, REIN[rad[x]]);
+  });
+  if (Math.floor(t() * 3) % 2) px(fx + 21, fy - rader.length + 5, 1, 1, '#ff9a9a');   // blinkende nese
+}
+function klarSlede() {
+  const S = verden.slede;
+  if (S.fase !== 'parkert') Object.assign(S, { x: SLEDE_PARK, y: 0, fase: 'parkert', last: [], lastMaal: 0, rein: null, gave: null });
+}
+function reinInn() {
+  const S = verden.slede;
+  if (!S.rein) { S.rein = { fase: 'inn', p: 0, x: 23, y: 4.5, z: (ST.slede.z0 + ST.slede.z1) / 2, spent: false }; lyd('bjeller'); }
+}
+function sendAv() {
+  const S = verden.slede;
+  if (S.rein) S.rein.spent = true;
+  S.fase = 'ut'; S.startX = S.x;
+  lyd('github'); lyd('bjeller', { tonehoyde: 2 });
+  konfetti(S.x + 1.3, 1.0, 10.9, 24);
+}
+function oppdaterSlede(dt) {
+  const S = verden.slede, F = Math.max(1, FART);
+  if (S.lastMaal > S.last.length && t() > (S.nesteLast || 0)) { S.last.push(1); S.nesteLast = t() + 0.12 / F; lyd('mynt', { tonehoyde: S.last.length }); }
+  if (S.fase === 'parkert' && S.gaveVenter) { S.gave = S.gaveVenter; S.gaveVenter = null; S.autoSend = true; reinInn(); }
+  const r = S.rein;
+  if (r && r.fase === 'inn') {
+    r.p = Math.min(1, r.p + dt * F / 1.1);
+    const e = 1 - (1 - r.p) * (1 - r.p);
+    r.x = 23 + (S.x + REIN_AVSTAND - 23) * e; r.y = 4.5 * (1 - e);
+    if (Math.random() < 0.5) gnist(r.x - 0.3, r.y + 0.5, r.z, '#fff6b0');
+    if (r.p >= 1) {
+      r.fase = 'står'; r.y = 0; for (let i = 0; i < 4; i++) stov(r.x, r.z); lyd('fang');
+      if (S.autoSend) { S.autoSend = false; S.sendTid = t() + 0.7 / F; }
+    }
+  }
+  if (S.sendTid && t() > S.sendTid) { S.sendTid = 0; sendAv(); }
+  if (S.fase === 'ut') {
+    S.x += dt * F * (2 + Math.min(8, (S.x - S.startX) * 4));
+    if (S.x - S.startX > 0.8) S.y += dt * F * 4.2;
+    if (r) { r.x = S.x + REIN_AVSTAND; r.y = S.y; }
+    if (Math.random() < 0.7) gnist(S.x, S.y + 0.1, 10.85, ['#fff6b0', '#ffd166', '#fff'][Math.floor(Math.random() * 3)]);
+    if (S.x > 30) { S.fase = 'borte'; S.rein = null; S.til = t() + 1.5 / F; }
+  } else if (S.fase === 'borte' && t() > S.til) {
+    Object.assign(S, { x: SLEDE_PARK, y: 3, fase: 'retur', last: [], lastMaal: 0, gave: null });
+  } else if (S.fase === 'retur') {
+    S.y -= dt * F * 5;
+    if (S.y <= 0) { S.y = 0; S.fase = 'parkert'; for (let i = 0; i < 6; i++) stov(S.x + i * 0.45, 11.0); }
+  }
+}
+
+// ======================================================================
+// Veggpynt (tegnes sammen med resten, sortert etter dybde)
+// ======================================================================
+function sprite(rader, pal, x, y) {
+  rader.forEach((rad, j) => { for (let i = 0; i < rad.length; i++) { const c = rad[i]; if (c !== '.' && pal[c]) px(x + i, y + j, 1, 1, pal[c]); } });
+}
+const LEKER = {
+  hest: ['.....mh..', '....mhhh.', '....hhEhn', '.mhhhhh..', 'm.hhhhh..', '..h...h..', '.rrrrrrr.', 'r.......r'],
+  bamse: ['b....b', 'bbbbbb', 'bEbbEb', 'bbLLbb', '.bbbb.', 'bbbbbb', '.b..b.'],
+  krukke: ['.kk.', 'gggg', 'grgg', 'gggr', 'gggg', '.gg.'],
+  kurv: ['.BBBB.', 'B....B', 'bBbBbB', 'BbBbBb'],
+  soldat: ['.KK.', '.KK.', '.ss.', 'RRRR', 'RRRR', '.WW.', '.KK.', 'K..K'],
+};
+const LEKEFARGER = { h: '#c9955a', m: '#5a3417', E: '#1a1a1a', n: '#8a5a34', r: '#7a4a26', b: '#a8743f', L: '#d8b07a', k: '#6b4a30', g: '#3d6b4a', B: '#b08850', K: '#1a1a1a', s: '#f5c9a0', R: '#b3122a', W: '#e8e8e8' };
+const POSTKASSE_SPRITE = ['...MMMMMM...', '..MhhhhhhM..', '.MhMMMMMMhM.', '.MMMMMMMMMM.', '.MKKKKKKKKM.', '.MMMMMMMMMM.', '.MmMMMMMMmM.', '.MmMMMMMMmM.', '.MmMMMMMMmM.', '.MmMMLLMMmM.', '.MmMMMMMMmM.', '.MMMMMMMMMM.', '..mmmmmmmm..'];
+const TELEFON_SPRITE = ['..MM....MM..', '.MhhM..MhhM.', '.MMMM..MMMM.', '..MM.ww.MM..', '.wwwwwwwwww.', '.wWWWWWWWWwC', 'EwWWWWWWWWwC', 'EwWWMMMMWWwc', 'EwWWWWWWWWw.', 'EwWWWKKWWWw.', '.wWWKKKKWWw.', '.wWWWKKWWWw.', '.wWWWWWWWWw.', '.wwwwwwwwww.', '..wWWWWWWw..', '..wwwwwwww..', '...wwwwww...'];
+const LYKT_SPRITE = ['..www..', '...w...', '.wwwww.', '.wGGGw.', '.GYYYG.', '.GYOYG.', '.GGGGG.', '.wwwww.', '..www..'];
+function tegnPostkasse() {
+  const [sx, sy] = P((ST.postkasse.x0 + ST.postkasse.x1) / 2, 1.55, 0.02);
+  const x = Math.round(sx) - 6, y = Math.round(sy) - 6;
+  sprite(POSTKASSE_SPRITE, { M: '#b08d3c', h: '#e0c06a', m: '#6e5520', K: '#1a1208', L: '#e0c06a' }, x, y);
+  if (verden.pakkeIPost > 0) {
+    const vipp = Math.floor(t() * 4) % 2;
+    px(x + 2, y + 1 - vipp, 8, 5, '#3a3020'); px(x + 3, y + 2 - vipp, 6, 4, '#f4efe2'); px(x + 3, y + 2 - vipp, 6, 1, '#c9c0a8');
+    px(x + 5, y + 3 - vipp, 2, 2, '#b3122a');
+  }
+}
+function tegnTelefon() {
+  const [sx, sy] = P(TELEFON.x, TELEFON.y, 0.02);
+  const x = Math.round(sx) - 6, y = Math.round(sy) - 8;
+  const ringer = verden.telefonRing > t(), av = verden.telefon > 0;
+  const rist = ringer ? (Math.floor(t() * 30) % 2 ? 1 : -1) : 0;
+  const rader = TELEFON_SPRITE.map((r, j) => (av && r[0] === 'E') ? '.' + r.slice(1) : r);
+  sprite(rader.slice(3), { W: '#8a5a3c', w: '#4e3020', M: '#d8b862', h: '#f0d890', K: '#151515', E: '#151515', C: '#d8b862', c: '#6e5520' }, x, y + 3);
+  sprite(rader.slice(0, 3), { M: '#d8b862', h: '#f0d890' }, x + rist, y);
+  if (ringer) { px(x - 2, y - 1, 1, 2, '#fff'); px(x + 13, y - 1, 1, 2, '#fff'); px(x - 3, y + 2, 1, 1, '#fff'); px(x + 14, y + 2, 1, 1, '#fff'); }
+  const m = agenter.get('verksmesteren');
+  if (av && m && m.skjerm) {
+    g.strokeStyle = '#151515'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x + 1, y + 10); g.quadraticCurveTo(x - 2, y + 22, m.skjerm[0] - 5, m.skjerm[1] - 13); g.stroke();
+  }
+}
+function tegnLykt(x, y, z) {
+  const [sx, sy] = P(x, y, z);
+  const f = Math.floor(t() * 7 + x) % 3;
+  sprite(LYKT_SPRITE, { w: '#2a2018', G: '#f6d38a', Y: f ? '#ffd166' : '#ffe9a8', O: f === 2 ? '#ffb21a' : '#ff8c1a' }, Math.round(sx) - 3, Math.round(sy) - 5);
+}
+function tegnJuletre(x, z) {
+  const [sx, sy] = P(x, 0, z);
+  const cx = Math.round(sx), by = Math.round(sy);
+  px(cx - 4, by - 4, 9, 4, '#8e2431'); px(cx - 4, by - 4, 9, 1, '#b8913a');
+  px(cx - 1, by - 7, 3, 3, '#5a3a22');
+  for (let r = 0; r < 26; r++) {
+    const lag = r % 9, w = Math.round(2 + lag * 1.1 + Math.floor(r / 9) * 1.6);
+    const y = by - 8 - (25 - r);
+    px(cx - w, y, w * 2 + 1, 1, '#1f5a34'); px(cx - w, y, 1, 1, '#174628'); px(cx + w, y, 1, 1, '#174628');
+    if (r % 4 === 2) px(cx - w + ((r * 5) % (w * 2 + 1)), y, 1, 1, ['#b3122a', '#ffd166', '#e8e8e8'][r % 3]);
+    if (r % 5 === 3) px(cx + w - ((r * 3) % (w * 2 + 1)), y, 1, 1, Math.floor(t() * 2 + r) % 2 ? '#ffcf6b' : '#a8752a');
+  }
+  px(cx - 1, by - 36, 3, 3, '#ffd166'); px(cx, by - 37, 1, 5, '#ffd166');
+}
+function tegnKrans(x, y, z) {
+  const [sx, sy] = P(x, y, z), cx = Math.round(sx), cy = Math.round(sy);
+  for (let v = 0; v < 24; v++) {
+    const a = v / 24 * Math.PI * 2;
+    px(cx + Math.round(Math.cos(a) * 5) - 1, cy + Math.round(Math.sin(a) * 5) - 1, 3, 2, v % 2 ? '#1e3f23' : '#2d5a32');
+    if (v % 6 === 2) px(cx + Math.round(Math.cos(a) * 5), cy + Math.round(Math.sin(a) * 5), 1, 1, '#b3122a');
+  }
+  px(cx - 2, cy + 4, 5, 2, '#b3122a'); px(cx - 1, cy + 6, 1, 2, '#b3122a'); px(cx + 1, cy + 6, 1, 2, '#b3122a');
+}
+const STOLPER = [7.05, 16.98];
+const PERLER = [2.65, 7.65, 11.45, 14.0, 19.2];
+function tegnVeggpynt(leggTil) {
+  const tre = '#4a3122', treT = '#5a3c28';
+  // hyller med trelekter over verksmesterens plass
+  leggTil(0.35, () => {
+    for (const hy of [1.35, 1.95]) {
+      kloss(8.85, 11.35, 0, 0.3, 0.06, '#6b4a30', hy, '#80583a');
+      for (const bx of [9.0, 11.15]) kloss(bx - 0.04, bx + 0.04, 0, 0.25, 0.25, '#5a3d27', hy - 0.25);
+    }
+    const lek = (navn, x, hy) => { const [sx, sy] = P(x, hy + 0.06, 0.15); const r = LEKER[navn]; sprite(r, LEKEFARGER, Math.round(sx) - (r[0].length >> 1), Math.round(sy) - r.length); };
+    lek('hest', 9.25, 1.35); lek('bamse', 9.85, 1.35); lek('krukke', 10.35, 1.35); lek('hest', 10.85, 1.35);
+    lek('bamse', 9.2, 1.95); lek('soldat', 9.7, 1.95); lek('kurv', 10.25, 1.95); lek('bamse', 10.75, 1.95); lek('krukke', 11.15, 1.95);
+  });
+  // bjelker, stolper og skråbånd
+  leggTil(0.4, () => {
+    for (const x of STOLPER) {
+      kloss(x - 0.16, x + 0.16, 0, 0.3, 2.92, tre, 0, treT);
+      for (const r of [-1, 1]) poly([[x + r * 0.16, 2.25, 0.15], [x + r * 0.16, 2.42, 0.15], [x + r * 0.78, 2.92, 0.15], [x + r * 0.6, 2.92, 0.15]], tre, 'rgba(0,0,0,.4)');
+    }
+    kloss(0, ROM.b, 0, 0.3, 0.28, tre, 2.92, treT);
+    for (const x of STOLPER) tegnLykt(x, 1.85, 0.32);
+    tegnKrans(15.5, 2.05, 0.42);
+    tegnTelefon();
+  });
+  // perlesnorer i tre som henger fra bjelken
+  leggTil(0.45, () => {
+    PERLER.forEach((x, i) => {
+      const sving = Math.sin(t() * 1.3 + i) * 0.03;
+      for (let k = 0; k < 7; k++) {
+        const [sx, sy] = P(x + sving * k, 2.88 - k * 0.11, 0.35);
+        px(sx - 1, sy - 1, 2, 2, k % 2 ? '#c8a26a' : '#a8743f');
+      }
+      const [sx, sy] = P(x + sving * 7, 2.88 - 7 * 0.11, 0.35);
+      px(sx - 1, sy - 1, 3, 3, '#8a5a30'); px(sx, sy + 2, 1, 2, '#d8b07a');
+    });
+  });
+  // arbeidsbenk med papirruller langs venstre vegg, og en kost ved døra
+  leggTil(8.2, () => {
+    kloss(0.1, 1.2, 5.6, 8.2, 0.85, '#6b4a30', 0, '#8a6240');
+    frontRute(0.1, 1.2, 0.1, 0.7, 8.201, '#5a3d27');
+    kloss(0.3, 0.55, 5.9, 6.8, 0.2, '#c9a06a', 0.85, '#dcb67e'); toppRute(0.3, 0.55, 6.3, 6.35, 1.051, '#6b4422');
+    kloss(0.6, 1.0, 6.2, 6.42, 0.2, '#b98f5a', 0.85, '#d0a870');
+    kloss(0.35, 0.95, 7.1, 7.32, 0.18, '#c9a06a', 0.85, '#dcb67e'); toppRute(0.62, 0.67, 7.1, 7.32, 1.031, '#6b4422');
+    kloss(0.4, 0.9, 7.6, 7.66, 0.04, '#b8c0cc', 0.85);
+    for (let i = 0; i < 14; i++) { const [sx, sy] = P(0.25 + ((i * 7) % 9) / 10, 0.86, 5.8 + ((i * 13) % 23) / 10); px(sx, sy, 1, 1, i % 2 ? '#e2c08a' : '#c79a5c'); }
+  });
+  leggTil(8.8, () => {
+    const [ax, ay] = P(0.2, 1.35, 8.55), [bx, by] = P(0.45, 0.25, 8.8);
+    g.strokeStyle = '#8a5a34'; g.lineWidth = 1; g.beginPath(); g.moveTo(Math.round(ax), Math.round(ay)); g.lineTo(Math.round(bx), Math.round(by)); g.stroke();
+    px(Math.round(bx) - 2, Math.round(by) - 1, 5, 2, '#a8752a'); px(Math.round(bx) - 3, Math.round(by) + 1, 7, 3, '#d9b04a'); px(Math.round(bx) - 3, Math.round(by) + 3, 7, 1, '#b8902e');
+  });
+  // juletre i hjørnet til høyre
+  leggTil(4.5, () => tegnJuletre(19.35, 4.4));
+}
+// Lyset: mørke kanter og hjørner, varme lamper og peis, kaldt lys fra vinduene og døra.
+let lysKart = null, gloKart = null;
+function byggLys() {
+  lysKart = document.createElement('canvas'); lysKart.width = BW; lysKart.height = BH;
+  gloKart = document.createElement('canvas'); gloKart.width = BW; gloKart.height = BH;
+  const l = lysKart.getContext('2d'), gg = gloKart.getContext('2d');
+  l.fillStyle = 'rgba(14,7,4,0.42)'; l.fillRect(0, 0, BW, BH);
+  const kilder = [
+    [15.5, 0.5, 1.0, 80, 1, 'varm'], [5.5, 1.9, 0.3, 50, 0.8, 'kald'], [12.7, 1.9, 0.3, 50, 0.8, 'kald'], [0.3, 1.0, 10.1, 45, 0.7, 'kald'],
+    [7.05, 1.85, 0.4, 55, 0.9, 'varm'], [16.98, 1.85, 0.4, 55, 0.9, 'varm'], [10, 1.2, 3.0, 70, 0.9, 'varm'], [10, 0.6, 4.4, 60, 0.7, 'varm'],
+    [10, 0.6, 10.9, 75, 0.7, 'varm'], [16.6, 0.5, 10.9, 50, 0.7, 'varm'], [1.3, 1.0, 1.0, 40, 0.7, 'varm'], [0.7, 1.0, 6.9, 40, 0.6, 'varm'],
+    [18.3, 1.5, 2.0, 40, 0.6, 'varm'], [2.0, 0.8, 4.4, 40, 0.6, 'varm'],
+    ...KONTORER.map(([cx, cz]) => [cx + 0.85, 1.1, cz + 0.3, 45, 0.85, 'varm']),
+  ];
+  l.globalCompositeOperation = 'destination-out';
+  for (const [x, y, z, r, styrke, type] of kilder) {
+    const [sx, sy] = P(x, y, z);
+    const gr = l.createRadialGradient(sx, sy, 0, sx, sy, r);
+    gr.addColorStop(0, `rgba(0,0,0,${styrke})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    l.fillStyle = gr; l.fillRect(sx - r, sy - r, r * 2, r * 2);
+    const gg2 = gg.createRadialGradient(sx, sy, 0, sx, sy, r * 0.8);
+    gg2.addColorStop(0, type === 'varm' ? `rgba(255,160,70,${0.16 * styrke})` : `rgba(110,160,255,${0.12 * styrke})`);
+    gg2.addColorStop(1, 'rgba(0,0,0,0)');
+    gg.fillStyle = gg2; gg.fillRect(sx - r, sy - r, r * 2, r * 2);
+  }
+  l.globalCompositeOperation = 'source-over';
+  const v = l.createRadialGradient(BW / 2, BH * 0.55, BH * 0.35, BW / 2, BH * 0.55, BW * 0.62);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.45)');
+  l.fillStyle = v; l.fillRect(0, 0, BW, BH);
+}
+function tegnLys() {
+  if (!lysKart) byggLys();
+  g.drawImage(lysKart, 0, 0);
+  g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.85 + Math.sin(t() * 11) * 0.06 + Math.sin(t() * 23) * 0.04;
+  g.drawImage(gloKart, 0, 0); g.restore();
+}
+
+// ======================================================================
+// Figurer (pikselsprites i skjermrom)
+// ======================================================================
+function tegnNisse(a) {
+  const [fx0, fy0] = P(a.x, 0, a.z);
+  const fx = Math.round(fx0), fy = Math.round(fy0);
+  const gar = a.gar;
+  const steg = gar ? Math.floor(t() * 10 + a.idx) % 2 : 0;
+  const hopp = gar ? -steg : (a.hopp > t() ? -2 : 0);
+  const d = a.retning;
+  const kropp = a.mester ? '#2f5233' : a.farge, hatt = a.mester ? '#b8962e' : mørk(a.farge, 1.2), hud = '#f5c9a0';
+  const y = fy + hopp;
+  px(fx - 5, fy - 1, 11, 2, 'rgba(0,0,0,.35)');
+  // bein
+  px(fx - 3, y - 3 + (steg ? -1 : 0), 2, 3, '#2a1d2e');
+  px(fx + 1, y - 3 + (steg ? 0 : -1), 2, 3, '#2a1d2e');
+  // kropp
+  px(fx - 4, y - 10, 8, 7, kropp);
+  px(fx - 4, y - 10, 8, 1, mørk(kropp, 1.25));
+  px(fx - 4, y - 6, 8, 1, '#3a2a1a'); px(fx - 1, y - 6, 2, 1, '#ffd166');
+  // armer
+  const sving = gar ? (steg ? 1 : -1) : 0;
+  px(fx - 5, y - 9 + sving, 1, 4, mørk(kropp, 0.8));
+  px(fx + 4, y - 9 - sving, 1, 4, mørk(kropp, 0.8));
+  // hode
+  px(fx - 3, y - 15, 6, 5, hud);
+  px(fx - 2 + d, y - 13, 1, 1, '#000'); px(fx + 1 + d, y - 13, 1, 1, '#000');
+  px(fx - 3 + (d > 0 ? 1 : 0), y - 12, 1, 1, '#f28b8b'); px(fx + 2 - (d < 0 ? 1 : 0), y - 12, 1, 1, '#f28b8b');
+  if (a.mester) {
+    px(fx - 3, y - 12, 6, 3, '#ddd8cc'); px(fx - 2, y - 9, 4, 2, '#ddd8cc');                       // grått skjegg
+    px(fx - 3 + d, y - 13, 1, 1, '#eeeeee'); px(fx - 1 + d, y - 13, 2, 1, '#eeeeee'); px(fx + 2 + d, y - 13, 1, 1, '#eeeeee'); // briller
+    px(fx - 4, y - 10, 8, 1, '#c9a43a'); px(fx + 2 - d, y - 9, 2, 4, '#c9a43a');                   // skjerf
+    px(fx - 4, y - 7, 1, 3, '#c9a43a'); px(fx + 3, y - 7, 1, 3, '#c9a43a');                         // gullkant på kappa
+  }
+  // lue
+  px(fx - 4, y - 16, 8, 1, a.mester ? '#8f7322' : '#fff');
+  if (a.mester) { px(fx - 3, y - 18, 1, 2, '#9c7f26'); px(fx - 1, y - 18, 1, 2, '#9c7f26'); px(fx + 1, y - 18, 1, 2, '#9c7f26'); }
+  px(fx - 3, y - 18, 6, 2, hatt);
+  px(fx - 2 + d, y - 20, 4, 2, hatt);
+  px(fx - 1 + 2 * d, y - 21, 2, 1, hatt);
+  if (a.mester) { px(fx + 1 + 2 * d, y - 22, 2, 2, hatt); px(fx + 2 + 3 * d, y - 21, 1, 2, hatt); }
+  else px(fx + 1 + 2 * d, y - 23, 2, 2, '#fff');
+  // det den holder eller gjør
+  if (a.baerer === 'pakke') {
+    const farger = a.stabel && a.stabel.length ? a.stabel : [a.pakkefarge || '#d6303f'];
+    const baand = a.baand || '#ffd166';
+    farger.forEach((f, i) => {
+      const yy = y - 29 - i * 5;
+      px(fx - 4, yy - 1, 9, 8, '#000'); px(fx - 3, yy, 7, 6, f); px(fx - 3, yy, 7, 1, mørk(f, 1.3));
+      px(fx, yy, 1, 6, baand); px(fx - 3, yy + 2, 7, 1, baand);
+    });
+  }
+  if (a.baerer === 'brev') {
+    px(fx - 4, y - 9, 8, 5, '#f4efe2'); px(fx - 4, y - 9, 8, 1, '#c9c0a8');
+    px(fx - 3, y - 8, 2, 1, '#c9c0a8'); px(fx + 1, y - 8, 2, 1, '#c9c0a8'); px(fx - 1, y - 7, 2, 2, '#b3122a');
+  }
+  if (a.baerer === 'lapp') { px(fx - 2, y - 27, 5, 4, '#fff6df'); px(fx - 1, y - 26, 3, 1, '#888'); px(fx - 1, y - 24, 2, 1, '#888'); }
+  if (a.baerer === 'kopp') {
+    px(fx + 4, y - 10, 3, 3, '#fff'); px(fx + 4, y - 10, 3, 1, '#6b3a1e'); px(fx + 7, y - 9, 1, 1, '#fff');
+    if (Math.floor(t() * 3 + a.idx) % 2) px(fx + 5, y - 12, 1, 1, 'rgba(255,255,255,.7)'); else px(fx + 4, y - 13, 1, 1, 'rgba(255,255,255,.5)');
+  }
+  const anim = a.gar ? null : a.anim;
+  if (anim === 'telefon') { px(fx - 6, y - 16, 2, 5, '#151515'); px(fx - 5, y - 12, 1, 3, mørk(kropp, 0.8)); }
+  if (anim === 'hammer') {
+    const opp = Math.floor(t() * 8 + a.idx * 3) % 2;
+    px(fx + 5, y - 12 + opp * 3, 1, 4, '#8a5a3c'); px(fx + 4, y - 13 + opp * 3, 3, 2, '#b8c0cc');
+    if (!opp && Math.random() < 0.25) gnist(a.x + 0.35, 0.8, a.z + 0.4, '#ffd166');
+  } else if (anim === 'les') {
+    px(fx - 4, y - 9, 8, 3, '#fffaf0'); px(fx, y - 9, 1, 3, '#b22');
+  } else if (anim === 'feie') {
+    const s = Math.sin(t() * 7 + a.idx) * 2;
+    px(fx + 4 + s, y - 8, 1, 7, '#8a5a3c'); px(fx + 2 + s, y - 1, 5, 2, '#e0b04a');
+  } else if (anim === 'sjonglere') {
+    for (let i = 0; i < 3; i++) {
+      const v = t() * 5 + i * 2.1;
+      px(fx - 1 + Math.cos(v) * 5, y - 22 - Math.abs(Math.sin(v)) * 7, 2, 2, ['#ff4d5e', '#3ccf6e', '#ffd166'][i]);
+    }
+  } else if (anim === 'pakke') {
+    const s = Math.floor(t() * 10) % 2;
+    px(fx - 6 + s * 10, y - 10, 2, 2, '#ffd166');
+  }
+  if (a.utrop > t()) { px(fx, y - 34, 2, 4, '#ffd166'); px(fx, y - 29, 2, 1, '#ffd166'); px(fx - 1, y - 35, 4, 1, '#000'); }
+  a.skjerm = [fx, fy];
+}
+
+// ======================================================================
+// Partikler
+// ======================================================================
+const partikler = [];
+function gnist(x, y, z, farge) { partikler.push({ x, y, z, vx: (Math.random() - .5) * 2, vy: 2 + Math.random() * 2, vz: (Math.random() - .5) * 2, liv: .5, farge, str: 1 }); }
+function stov(x, z) { for (let i = 0; i < 2; i++) partikler.push({ x: x + (Math.random() - .5) * .3, y: .05, z: z + .1, vx: (Math.random() - .5) * .6, vy: .5, vz: (Math.random() - .5) * .3, liv: .45, farge: 'rgba(220,200,180,.7)', str: 2 }); }
+function konfetti(x, y, z, n = 30) { for (let i = 0; i < n; i++) partikler.push({ x, y, z, vx: (Math.random() - .5) * 6, vy: 3 + Math.random() * 4, vz: (Math.random() - .5) * 4, liv: 1.6, farge: ['#ff4d5e', '#3ccf6e', '#ffd166', '#3d8bff', '#ff6fa8'][i % 5], str: 2 }); }
+// ======================================================================
+// Verden og agenter
+// ======================================================================
+const verden = { haug: [], hylle: [], prPaaBord: false, storPakke: null, pakkeIPost: 0, lyser: {}, slede: null, kull: null, risting: 0, kaffeVann: 0.9, kaffeKanne: 0.4 };
+const nySlede = () => ({ x: 15.2, y: 0, fase: 'parkert', last: [], lastMaal: 0, rein: null, gave: null, gaveVenter: null });
+verden.slede = nySlede();
+const agenter = new Map();
+let teller = { verktoy: 0, tokens: 0, ms: 0, nisser: 0, oppdrag: 0, levert: 0, avvist: 0, github: 0 };
+let billetter = new Map();
+
+function lagAgent(h) {
+  const mester = h.niva === 0;
+  const idx = mester ? -1 : teller.nisser++;
+  const farge = FARGER[h.agent] || EKSTRA[idx % EKSTRA.length];
+  const k = KONTORER[idx];
+  const hjem = mester ? MESTER_HJEM.slice() : k ? [k[0], k[1] - 0.35] : EKSTRAPLASS[idx % 2].slice();
+  if (!mester && k) kontorEier[idx] = { navn: h.agent, ikon: h.ikon || '🧝', farge: FARGER[h.agent] || EKSTRA[idx % EKSTRA.length], siden: t() };
+  const start = mester ? MESTER_HJEM : DOR;
+  const a = { navn: h.agent, ikon: h.ikon || '🧝', mester, idx: mester ? 0 : idx, farge, hjem, x: start[0], z: start[1], ko: [], status: 'tenker', anim: null, gar: false, retning: 0, utrop: 0, hopp: 0, baerer: null };
+  agenter.set(a.navn, a);
+  return a;
+}
+const sta = (a, st) => { const s = ST[st].sta; const off = a.mester ? 0 : ((a.idx % 3) - 1) * 0.55; return st === 'diffband' ? [7.0 + (a.idx % 5) * 1.6, s[1]] : [s[0] + off * 0.6, s[1] + Math.abs(off) * 0.4]; };
+
+// Ekte hendelser går foran: en påbegynt kaffetur avbrytes (koppen beholder de).
+function ko(a, ...steg) {
+  if (a.ko.some((s) => s.kaffe)) {
+    a.ko = a.ko.filter((s) => !s.kaffe); a.gar = false;
+    if (a.iKaffeko) { a.iKaffeko = false; verden.kaffekoe = Math.max(0, (verden.kaffekoe || 0) - 1); }
+    a.vedKaffe = false; a.praterTil = 0; slippKaffeplass(a);
+    if (a.kaffeZoom) { a.kaffeZoom = false; kamera.reservert = false; kamera.kaffeVist = false; kamera.hold = false; }
+  }
+  a.ko.push(...steg); if (a.gar || a.ko.length > 1) a.utrop = t() + 0.6;
+}
+function slippKaffeplass(a) { (verden.kaffeplass || []).forEach((o, i) => { if (o === a) verden.kaffeplass[i] = null; }); }
+function bær(a, farge, baand = '#ffd166') { a.baerer = 'pakke'; a.pakkefarge = farge; a.baand = baand; a.stabel = null; }
+
+// Pynt: av og til, mens modellen tenker, henter en nisse kaffe. Noen ganger blir en kollega med.
+// Kameramål midt foran kaffemaskinen (en «figur» som bare har en skjermposisjon).
+const KAFFE_FOKUS = { get skjerm() { const [x, y] = P(1.9, 0.2, 1.9); return [x, y + 4]; } };
+function kaffeLedige(a) {
+  return [...agenter.values()].filter((o) => o !== a && !o.ko.length && o.baerer !== 'kopp' && !o.iKaffeko && (o.status === 'tenker' || o.status === 'ferdig' || (o.mester && o.status === 'venter')));
+}
+function kaffetur(a, invitert = false) {
+  const [sx, sz] = ST.kaffe.sta, [hx, hz] = a.hjem;
+  // Første gang to kan møtes ved maskinen, blir det nærbilde (én gang per kjøring).
+  const ledigeNaa = invitert ? [] : kaffeLedige(a);
+  const medZoom = !invitert && !kamera.kaffeVist && !kamera.reservert && !kamera.blokk && FART <= 1.5 && ledigeNaa.length > 0;
+  let gjest = null;
+  if (medZoom) { kamera.kaffeVist = true; kamera.reservert = true; a.kaffeZoom = true; kamera.hold = true; kamera.holdTil = t() + 9 / Math.max(1, FART); gjest = ledigeNaa[Math.floor(Math.random() * ledigeNaa.length)]; }
+  const k = (s) => Object.assign(s, { kaffe: true });
+  a.nesteKaffe = t() + 18 + Math.random() * 14;
+  verden.kaffekoe = (verden.kaffekoe || 0) + 1; a.iKaffeko = true;
+  // ledig plass foran maskinen (tre plasser, så ingen står oppå hverandre)
+  verden.kaffeplass ??= [];
+  let nr = [0, 1, 2].find((i) => !verden.kaffeplass[i] || verden.kaffeplass[i] === a);
+  if (nr === undefined) nr = 2;
+  verden.kaffeplass[nr] = a;
+  const plass = [[sx + 0.25, sz], [sx - 0.75, sz + 0.5], [sx + 1.25, sz + 0.55]][nr];
+  const zoomInn = medZoom ? [
+    k(GJOR(() => {
+      kamera.reservert = false; a.kaffeZoom = false; kamera.hold = false;
+      if (!kamera.fokus && !kamera.blokk) startFokus(KAFFE_FOKUS, { zoom: 2.6, tittel: '☕ Kaffepause', tekst: 'to nisser møtes ved maskinen', maks: 14 });
+    })),
+  ] : [];
+  const ventGjest = medZoom ? [k(VENT(() => gjest.vedKaffe || !gjest.iKaffeko, 9))] : [];
+  a.ko.push(
+    k(GA(...plass)),
+    ...zoomInn,
+    k(JOBB(1.6, 'pakke', () => {
+      a.vedKaffe = true; verden.lyser.kaffe = t() + 1.6; flyt(a, '☕', '#fff'); lyd('verktoy', { tonehoyde: -5 });
+      kaffeMote(a);
+    })),
+    ...ventGjest,
+    k(GJOR(() => { a.baerer = 'kopp'; verden.kaffeKanne = Math.max(0.1, verden.kaffeKanne - 0.3); a.iKaffeko = false; verden.kaffekoe = Math.max(0, verden.kaffekoe - 1); })),
+    k(JOBB(0.9, null)),
+    k(GJOR(() => { a.vedKaffe = false; slippKaffeplass(a); if (medZoom && kamera.fokus && kamera.fokus.agent === KAFFE_FOKUS) sluttFokus(0.6); })),
+    k(GA(hx, hz)),
+    k(GJOR(() => setTimeout(() => { if (a.baerer === 'kopp') a.baerer = null; }, 7000))),
+  );
+  if (invitert) return;
+  if (gjest) { emojiBoble(a, '☕❓', 1000); emojiBoble(gjest, '👍', 900); kaffetur(gjest, true); return; }
+  const ledig = kaffeLedige(a);
+  if (ledig.length && Math.random() < 0.6) {
+    const o = ledig[Math.floor(Math.random() * ledig.length)];
+    emojiBoble(a, '☕❓', 1000);
+    setTimeout(() => { if (!o.ko.length) { emojiBoble(o, '👍', 900); kaffetur(o, true); } }, 450 / FART);
+  }
+}
+// To ved kaffemaskinen samtidig: en liten pause med emoji-prat.
+const SAMTALER = [
+  ['👋', '☕', '🐛❓', '😱', '😂'], ['🔐', '🙈', '🤫', '😂'], ['📏', '🤓', '🙄', '😂'], ['🧪', '✅', '🎉', '🙌'],
+  ['🎄', '🎅', '🍪❓', '😋'], ['🔥', '🧯', '😅', '👍'], ['💡', '🤔', '👍', '🚀'], ['😴', '☕☕', '💪', '😂'],
+  ['📦❓', '📦📦📦', '😵', '🫡'], ['🦌', '🛷💨', '😄'],
+];
+function kaffeMote(a) {
+  if (FART > 1.5 || a.praterTil > t()) return;
+  const b = [...agenter.values()].find((o) => o !== a && o.vedKaffe && !(o.praterTil > t()));
+  if (!b) return;
+  const samtale = SAMTALER[Math.floor(Math.random() * SAMTALER.length)];
+  const lengde = 1.7 + samtale.length * 0.8 + 0.3;
+  a.praterTil = b.praterTil = t() + lengde + 0.2;
+  const ret = Math.sign(b.x - a.x) || 1;
+  a.ko.splice(1, 0, PRAT(lengde - 1.6, ret));
+  b.ko.splice(1, 0, PRAT(lengde - 0.6, -ret));
+  samtale.forEach((tegn, i) => setTimeout(() => {
+    const hvem = i % 2 ? b : a;
+    if (hvem.praterTil > t()) { emojiBoble(hvem, tegn, 900); hvem.hopp = t() + 0.2; lyd('mynt', { tonehoyde: 6 + (i % 2) * 4 }); }
+  }, (1700 + i * 800) / Math.max(1, FART)));
+}
+const GA = (x, z) => ({ type: 'ga', x, z });
+const JOBB = (s, anim, ved) => ({ type: 'jobb', s, anim, ved });
+const GJOR = (f) => ({ type: 'gjor', f });
+const VENT = (ok, maks, gaOpp) => ({ type: 'vent', ok, maks, gaOpp });
+const PRAT = (s, retning) => ({ type: 'jobb', s, anim: 'prat', retning, kaffe: true });
+
+// Kameraet: zoomer inn på én figur. Mens det er inne holdes nye hendelser igjen (kamera.blokk).
+const kamera = { z: 1, x: BW / 2, y: BH / 2, fokus: null, blokk: false, antall: 0, naer: 0, sistMs: -1e9 };
+function kameraRekt() {
+  const w = BW / kamera.z, h = BH / kamera.z;
+  const mx = (BW - w) * 0.35, my = (BH - h) * 0.2;   // tillatt overheng, vokser med zoom
+  return { x0: Math.max(-mx, Math.min(BW - w + mx, kamera.x - w / 2)), y0: Math.max(-my, Math.min(BH - h + my, kamera.y - h / 2)), w, h };
+}
+function oppdaterKamera(dt) {
+  const f = kamera.fokus;
+  let mz = 1, mx = BW / 2, my = BH / 2;
+  if (f) {
+    mz = f.zoom;
+    if (f.agent && f.agent.skjerm) { mx = f.agent.skjerm[0]; my = f.agent.skjerm[1] - 10; }
+    if (t() > f.slutt) { kamera.fokus = null; document.body.classList.remove('naerbilde'); lyd('zoom_ut'); try { Lyd.duck(false); } catch {} }
+  } else if (kamera.blokk && kamera.z < 1.04) kamera.blokk = false;
+  const k = Math.min(1, dt * 3.2 * Math.max(1, FART * 0.8));
+  kamera.z += (mz - kamera.z) * k; kamera.x += (mx - kamera.x) * k; kamera.y += (my - kamera.y) * k;
+  if (!f && Math.abs(kamera.z - 1) < 0.002) { kamera.z = 1; kamera.x = BW / 2; kamera.y = BH / 2; }
+}
+function startFokus(agent, { zoom = 2.3, tittel = '', tekst = '', maks = 9 } = {}) {
+  kamera.fokus = { agent, zoom, slutt: t() + maks / Math.max(1, FART) };
+  kamera.blokk = true; kamera.antall++;
+  $('undertekst').innerHTML = `${esc(tittel)}<small>${esc(tekst)}</small>`;
+  document.body.classList.add('naerbilde');
+  lyd('zoom_inn'); try { Lyd.duck(true); } catch {}
+}
+// Avslutter nærbildet etter en liten pause; kameraet glir ut og verden slippes løs igjen.
+function sluttFokus(pause = 0.5) { if (kamera.fokus) kamera.fokus.slutt = Math.min(kamera.fokus.slutt, t() + pause / Math.max(1, FART)); }
+// Høyst tre nærbilder per kjøring, med god avstand, helst av ulike nisser og ved de mer spennende verktøyene.
+function skalFokusere(a, h, st) {
+  if (a.mester || kamera.blokk || kamera.reservert || kamera.naer >= 3) return false;
+  if (!['arkiv', 'sokeskap', 'regelbok', 'diffband'].includes(st)) return false;
+  if (a.fokusert || h.ms - kamera.sistMs < 9000) return false;
+  a.fokusert = true; kamera.sistMs = h.ms; kamera.naer++; kamera.reservert = true;
+  return true;
+}
+function inputKort(json) {
+  try {
+    const o = JSON.parse(json || '{}');
+    if (o.fil) return o.fil;
+    if (o.navn) return `«${o.navn}»`;
+    if (o.seksjon) return `seksjon ${o.seksjon}`;
+    if (o.pr) return `PR #${o.pr}`;
+  } catch {}
+  return '';
+}
+const IKONER = { sikkerhetsnissen: '🔐', lesbarhetsnissen: '🔍', testnissen: '🧪', kontrollnissen: '✅' };
+function ikonFor(navn) {
+  const st = sett.find((e) => e.type === 'start' && e.agent === navn && e.ikon);
+  return (st && st.ikon) || IKONER[navn] || '🧝';
+}
+// Telefonen på bakveggen: verksmesteren ringer etter hjelp før oppdragene deles ut.
+const TELEFON = { x: 8.3, y: 1.45, sta: [8.3, 0.6] };
+function telefonScene(a, h) {
+  const maal = [h.til];
+  for (let i = vist; i < sett.length; i++) {
+    const e = sett[i];
+    if (e.ms - h.ms > 1500) break;
+    if (e.type === 'oppdrag' && e.agent === h.agent) { maal.push(e.til); a.ringtTil = e.ms; }
+  }
+  a.ringtTil = Math.max(a.ringtTil ?? -1, h.ms);
+  startFokus(a, { zoom: 2.4, tittel: `📞 ${a.navn} ringer etter hjelp`, tekst: maal.map((n) => `${ikonFor(n)} ${n}`).join('   '), maks: 14 });
+  const steg = [GA(...TELEFON.sta), JOBB(0.6, 'telefon', () => { verden.telefon = t(); lyd('opp'); })];
+  maal.forEach((n) => steg.push(JOBB(1.0, 'telefon', () => {
+    verden.telefonRing = t() + 0.6; lyd('telefon');
+    emojiBoble(a, `📞 ${ikonFor(n)}❗`, 950);
+  })));
+  steg.push(JOBB(0.6, 'telefon', () => emojiBoble(a, '👍', 700)), GJOR(() => { verden.telefon = 0; lyd('opp'); sluttFokus(0.3); }));
+  ko(a, ...steg);
+}
+// Kommentarene til GitHub: bær dem til sleden, pakk, hent reinsdyret, spenn for og send av gårde.
+function postMedSlede(a, n) {
+  const S = verden.slede, [sx, sz] = ST.slede.sta;
+  ko(a,
+    GJOR(() => { a.baerer = 'lapp'; a.lappTil = 0; }),
+    GA(sx, sz),
+    JOBB(0.9, 'pakke', () => {
+      klarSlede(); S.lastMaal = Math.min(9, n); a.baerer = null;
+      lyd('verktoy'); flytVed(ST.slede, `💬 ${n} kommentarer pakkes`, a.farge);
+    }),
+    GJOR(() => reinInn()),
+    GA(SLEDE_PARK + REIN_AVSTAND + 0.15, 10.05),
+    VENT(() => S.rein && S.rein.fase === 'står', 3),
+    JOBB(1.0, 'pakke', () => { flyt(a, '🦌 spennes for', '#fff'); lyd('hammer'); }),
+    GJOR(() => {
+      sendAv(); teller.github += n;
+      flytVed(ST.slede, `🛷 ${n} kommentarer → GitHub`, '#7ee787');
+    }));
+}
+// Verksmesteren jobber med pakker fra forsiden av bordet; andre fra sin egen plass.
+const vedBordet = (a) => (a.mester ? [9.4 + Math.random() * 1.2, HYLLE.bak] : a.hjem);
+// Henter alle svar som ligger på hylla til denne agenten og bærer dem til plassen sin.
+function hentSvar(a) {
+  const pk = verden.hylle.filter((p) => p.til === a.navn && p.type === 'svar' && p.synlig && !p.hentes);
+  if (!pk.length) return false;
+  pk.forEach((p) => { p.hentes = true; });
+  const side = a.mester ? HYLLE.bak : HYLLE.foran;
+  const steg = [];
+  pk.forEach((p) => steg.push(GA(hylleX(p.plass), side), JOBB(0.3, 'pakke', () => {
+    verden.hylle = verden.hylle.filter((q) => q !== p);
+    a.baerer = 'pakke'; a.baand = '#ffd166'; a.stabel = [...(a.stabel || []), p.farge];
+    lyd('fang', { tonehoyde: a.stabel.length * 2 });
+  })));
+  steg.push(GA(...vedBordet(a)), GJOR(() => {
+    const n = (a.stabel || []).length;
+    if (a.mester) verden.haug.push(...(a.stabel || []));
+    a.baerer = null; a.stabel = null;
+    lyd('levert'); flyt(a, `📥 ${n} svar på bordet`, a.farge);
+  }));
+  ko(a, ...steg);
+  return true;
+}
+
+function oppdaterAgent(a, dt) {
+  if (a.baerer === 'lapp' && a.lappTil && t() > a.lappTil && !a.gar) { a.baerer = null; a.lappTil = 0; }
+  const s = a.ko[0];
+  if (!s) {
+    // Ingen kø: hent svar som venter på hylla, ellers gå hjem og gjør det statusen tilsier
+    if (!kamera.blokk && hentSvar(a)) return;
+    const [hx, hz] = a.hjem;
+    if (Math.hypot(a.x - hx, a.z - hz) > 0.05) { a.ko.push(GA(hx, hz)); return; }
+    a.gar = false; a.retning = 0;
+    if (a.mester && a.status === 'venter') {
+      if (!a.neste || a.neste < t()) { a.neste = t() + 0.8 + Math.random(); a.ko.push(GA(8.4 + Math.random() * 3.2, 1.6 + Math.random() * 0.5), GA(hx, hz)); }
+      a.anim = null;
+    } else if (a.status === 'tenker') a.anim = 'hammer';
+    else if (a.status === 'ferdig') a.anim = a.mester ? null : (a.idx % 2 ? 'sjonglere' : 'feie');
+    else a.anim = null;
+    if (a.anim === 'hammer' && Math.random() < dt * 1.2) lyd('hammer', { tonehoyde: a.idx * 2 });
+    const kanKaffe = FART <= 1.5 && (a.status === 'tenker' || (a.mester && a.status === 'venter') || a.status === 'ferdig') && !verden.ferdig;
+    if (kanKaffe && !kamera.blokk && a.baerer !== 'kopp' && t() > (a.nesteKaffe ??= t() + 6 + Math.random() * 10) && (verden.kaffekoe || 0) < 2) kaffetur(a);
+    return;
+  }
+  if (s.type === 'ga') {
+    if (!s.sjekket) {
+      s.sjekket = true;
+      if (kryssBord(a.x, a.z, s.x, s.z)) {
+        const sx = (a.x + s.x) / 2 < 10 ? BORDSONE.x0 - 0.2 : BORDSONE.x1 + 0.9;
+        const omvei = [GA(sx, a.z), GA(sx, s.z)].map((v) => Object.assign(v, { sjekket: true, kaffe: s.kaffe }));
+        a.ko.unshift(...omvei);
+        return;
+      }
+    }
+    const dx = s.x - a.x, dz = s.z - a.z, l = Math.hypot(dx, dz);
+    const fart = 4.6 * (1 + Math.min(2, a.ko.length * 0.4)) * Math.max(1, FART);
+    if (l < 0.05) { a.x = s.x; a.z = s.z; a.ko.shift(); a.gar = false; return; }
+    const steg = Math.min(l, fart * dt);
+    a.x += dx / l * steg; a.z += dz / l * steg;
+    a.gar = true; a.anim = null;
+    a.retning = Math.abs(dx) > Math.abs(dz) * 0.5 ? Math.sign(dx) : 0;
+    if (Math.random() < dt * 9) { stov(a.x, a.z); lyd('steg'); }
+  } else if (s.type === 'jobb') {
+    if (s.slutt === undefined) { s.slutt = t() + s.s / Math.max(1, FART); s.ved && s.ved(); }
+    a.gar = false; a.anim = s.anim; a.retning = s.retning || 0;
+    if (t() >= s.slutt) a.ko.shift();
+  } else if (s.type === 'vent') {
+    if (s.slutt === undefined) s.slutt = t() + s.maks;
+    a.gar = false; a.anim = null; a.retning = 0;
+    if (s.ok()) a.ko.shift();
+    else if (t() >= s.slutt) { a.ko.shift(); s.gaOpp && s.gaOpp(); }
+  } else if (s.type === 'gjor') { a.ko.shift(); s.f(); }
+}
+
+// ======================================================================
+// Hendelser → gameplay
+// ======================================================================
+function håndter(h) {
+  teller.ms = Math.max(teller.ms, h.ms || 0);
+  let a = agenter.get(h.agent);
+  switch (h.type) {
+    case 'start': {
+      skjulTittel();
+      const ny = !a;
+      if (!a) a = lagAgent(h);
+      a.status = 'tenker';
+      if (h.niva === 0) {
+        const nr = (/#(\d+)/.exec(h.tekst || '') || [])[1];
+        $('prnavn').textContent = nr ? `PR #${nr} · ${kort(h.tekst, 60)}` : kort(h.tekst, 60);
+        banner(nr ? `PR #${nr} kommer inn!` : 'Ny oppgave!');
+        verden.pakkeIPost = 1; lyd('pakke'); lyd('start');
+        konfetti(3.35, 1.8, 0.4, 14);
+      } else {
+        // Inn døren (første gang), bort til hylla, vent på pakken sin, bær den til kontoret og åpne den.
+        const finn = () => verden.hylle.find((p) => p.til === a.navn && p.type === 'oppdrag' && p.synlig && !p.hentes);
+        const steg = [];
+        if (ny) { a.x = DOR[0]; a.z = DOR[1]; steg.push(GA(2.4, DOR[1])); }
+        a.gaOpp = false;
+        steg.push(
+          GA(hylleX(a.idx % 4), HYLLE.foran),
+          VENT(finn, 8, () => { a.gaOpp = true; }),
+          GJOR(() => {
+            const p = finn();
+            if (!p) return;
+            p.hentes = true;
+            a.ko.unshift(GA(hylleX(p.plass), HYLLE.foran), JOBB(0.35, 'pakke', () => {
+              verden.hylle = verden.hylle.filter((q) => q !== p);
+              bær(a, p.farge, '#ffffff'); lyd('fang', { tonehoyde: a.idx * 2 }); a.hopp = t() + 0.25;
+            }));
+          }),
+          GA(...a.hjem),
+          GJOR(() => {
+            if (a.baerer === 'pakke') { a.baerer = null; flyt(a, '📦 → 📝', '#fff'); }
+            boble(a, `Oppdrag fra ${h.forelder || 'verksmesteren'}`, h.tekst, 4200);
+          }),
+        );
+        ko(a, ...steg);
+      }
+      break;
+    }
+    case 'tenker':
+      if (!a) break;
+      a.status = 'tenker';
+      teller.tokens += (h.inn || 0) + (h.ut || 0);
+      flyt(a, `+${tusen((h.inn || 0) + (h.ut || 0))} 🪙`, '#ffd166');
+      if (Math.random() < 0.5) lyd('mynt');
+      break;
+    case 'verktoy': {
+      if (!a) break;
+      teller.verktoy++;
+      hentSvar(a);
+      const st = stasjonFor(h.verktoy);
+      const [sx, sz] = sta(a, st);
+      if (st === 'slede') { postMedSlede(a, tallFra(h.input, 'kommentarer') || 1); break; }
+      const naer = skalFokusere(a, h, st);
+      const zoom = { aktiv: false };
+      const fremme = naer ? [GJOR(() => {
+        kamera.reservert = false;
+        if (!kamera.fokus && !kamera.blokk) { zoom.aktiv = true; startFokus(a, { zoom: 2.3, tittel: `${a.ikon} ${a.navn}`, tekst: `${h.verktoy}  ${inputKort(h.input)}`, maks: 9 }); }
+      }), JOBB(0.5, 'les')] : [];
+      ko(a, GA(sx, sz), ...fremme, JOBB(naer ? 2.2 : 0.9, st === 'regelbok' || st === 'arkiv' ? 'les' : 'pakke', () => {
+        verden.lyser[st] = t() + 1.2;
+        lyd('verktoy', { tonehoyde: a.idx * 2 });
+        flytVed(ST[st], h.verktoy, a.farge);
+        if (st === 'postkasse') { verden.pakkeIPost = 0; a.baerer = 'brev'; }
+      }), GJOR(() => {
+        // PR-pakken bæres fra postkassen til bordet; andre resultater bæres som lapp tilbake til plassen
+        if (st === 'postkasse') {
+          a.ko.unshift(GA(...a.hjem), GJOR(() => {
+            if (a.baerer === 'pakke' || a.baerer === 'brev') a.baerer = null;
+            if (a.mester) { verden.prPaaBord = true; flyt(a, '📦 PR på bordet', '#ffd166'); }
+            lyd('levert');
+          }));
+        } else if (a.baerer !== 'pakke') { a.baerer = 'lapp'; a.lappTil = t() + 2.2; }
+        if (naer && zoom.aktiv) { emojiBoble(a, ['🤔', '💡', '🧐', '😮', '🔎'][Math.floor(Math.random() * 5)], 1100); }
+      }), ...(naer ? [JOBB(1.1, null), GJOR(() => { if (zoom.aktiv) sluttFokus(0.2); })] : []));
+      break;
+    }
+    case 'oppdrag': {
+      teller.oppdrag++;
+      leggBillett(h);
+      // Verksmesteren legger en pakke i mottakerens farge på overleveringshylla
+      const p = { til: h.til, farge: FARGER[h.til] || '#ff9f1c', type: 'oppdrag', plass: ledigPlass(), synlig: false };
+      verden.hylle.push(p);
+      const legg = () => {
+        const mott = agenter.get(h.til);
+        if (mott && mott.gaOpp) { verden.hylle = verden.hylle.filter((q) => q !== p); return; }
+        p.synlig = true; lyd('kast');
+        const [x, y] = iSkjerm(...P(hylleX(p.plass), 1.0, HYLLE.z0));
+        lagFlyt(x, y, `📦 → ${h.til}`, p.farge);
+      };
+      if (!a) { legg(); break; }
+      a.status = 'venter'; a.utrop = t() + 0.8;
+      hentSvar(a);
+      if (!(h.ms <= (a.ringtTil ?? -1))) telefonScene(a, h);
+      // tar pakken fra bordet (står mellom bordet og disken), snur seg og legger den på disken
+      ko(a,
+        GA(...vedBordet(a)),
+        JOBB(0.3, 'pakke', () => bær(a, p.farge, '#ffffff')),
+        GA(hylleX(p.plass), a.mester ? HYLLE.bak : HYLLE.foran),
+        JOBB(0.45, 'pakke', () => { a.baerer = null; legg(); }));
+      break;
+    }
+    case 'svar': {
+      if (!a) break;
+      const avvist = /avvist|uten dekning|ikke belagt/i.test(h.tekst || '');
+      const n = avvist ? (Number((/(\d+)\s*(?:av|påstand)/i.exec(h.tekst || '') || [])[1]) || 1) : 0;
+      // Svaret pakkes i nissens farge og legges på hylla til den som spurte
+      const p = { til: h.til, farge: a.farge, type: 'svar', plass: ledigPlass(), synlig: false };
+      verden.hylle.push(p);
+      ko(a,
+        GJOR(() => bær(a, a.farge)),
+        GA(hylleX(p.plass), HYLLE.foran),
+        JOBB(0.4, 'pakke', () => {
+          a.baerer = null; p.synlig = true; teller.levert++;
+          const b = billetter.get(a.navn); if (b) ferdigBillett(b);
+          if (avvist) { teller.avvist += n; lyd('avvist'); flyt(a, `✖ ${n} påstander strøket`, '#ff4d5e'); verden.risting = t() + 0.3; }
+          else { lyd('levert', { tonehoyde: a.idx * 2 }); flyt(a, '✔ levert!', '#3ccf6e'); }
+          boble(a, `Svar til ${h.til}`, h.tekst, 3800);
+          a.status = 'ferdig'; a.hopp = t() + 0.3;
+          const m = agenter.get(h.til); if (m) m.utrop = t() + 0.6;
+        }));
+      break;
+    }
+    case 'ferdig': {
+      if (!a) break;
+      if (h.inn) teller.tokens = Math.max(teller.tokens, h.inn + (h.ut || 0));
+      hentSvar(a);
+      ko(a, GA(...a.hjem), JOBB(1.6, 'pakke', () => { lyd('hammer'); }), GJOR(() => {
+        verden.storPakke = '#d6303f'; verden.haug = []; verden.prPaaBord = false;
+        dom(h.tekst || '');
+        a.status = 'ferdig';
+      }));
+      break;
+    }
+  }
+}
+
+// ======================================================================
+// Dom, stempel, sluttkort
+// ======================================================================
+let ferdigTid = null;
+function dom(tekst) {
+  const m = /dom(?:men)?\s*(?:er)?\s*:?\s*\**\s*(snill|slem|sjekkes to ganger)/i.exec(tekst);
+  const ord = m ? m[1].toLowerCase() : null;
+  const klasse = ord === 'snill' ? 'snill' : ord === 'slem' ? 'slem' : 'usikker';
+  const st = $('stempel');
+  st.className = `pix ${klasse}`;
+  st.innerHTML = `${ord === 'sjekkes to ganger' ? 'Sjekkes to ganger' : (ord || '?')}<small>${{ snill: 'kan godkjennes', slem: 'må fikses først', usikker: 'et menneske må se på den' }[klasse]}</small>`;
+  void st.offsetWidth; st.classList.add('vis');
+  verden.risting = t() + 0.5; verden.ferdig = true;
+  lyd(`stempel_${klasse}`);
+  if (klasse === 'slem') { verden.kull = { y: 7 }; setTimeout(() => lyd('krampus'), 350); }
+  else if (klasse === 'snill') { verden.slede.gaveVenter = verden.storPakke || '#d6303f'; verden.storPakke = null; konfetti(10, 2, 3, 60); }
+  else konfetti(10, 2, 3, 20);
+  ferdigTid = t();
+  setTimeout(() => visSlutt(ord, klasse), Math.max(3500, 5500 / FART));
+}
+function visSlutt(ord, klasse) {
+  const s = $('slutt');
+  $('slutt-dom').textContent = `Dom: ${ord || 'ukjent'}`;
+  $('slutt-dom').style.color = { snill: '#3ccf6e', slem: '#ff4d5e', usikker: '#ffc145' }[klasse];
+  const rader = [
+    ['Tid', klokke(teller.ms)], ['Nisser i arbeid', teller.nisser], ['Oppdrag delt ut', teller.oppdrag],
+    ['Verktøykall', teller.verktoy], ['Pakker levert', teller.levert], ['Tokens', tusen(teller.tokens)],
+  ];
+  if (teller.avvist) rader.push(['Påstander strøket av kontrollnissen', teller.avvist]);
+  if (teller.github) rader.push(['Kommentarer på GitHub', teller.github]);
+  $('slutt-rad').innerHTML = rader.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('');
+  s.style.display = ''; requestAnimationFrame(() => s.classList.remove('skjult'));
+  $('stempel').classList.remove('vis');
+  lyd('seier');
+}
+
+// ======================================================================
+// DOM-hjelpere: billetter, bobler, flytetekst, banner
+// ======================================================================
+function leggBillett(h) {
+  const el = document.createElement('div');
+  el.className = 'billett';
+  const f = FARGER[h.til] || '#ff9f1c';
+  el.style.setProperty('--f', f);
+  el.innerHTML = `<div class="hvem">${esc(h.til)}</div><div class="hva">${esc(kort(h.tekst, 70))}</div><div class="bar"><i></i></div>`;
+  $('billetter').appendChild(el);
+  billetter.set(h.til, { el, t0: teller.ms, ferdig: false });
+  while ($('billetter').children.length > 6) $('billetter').firstElementChild.remove();
+}
+function ferdigBillett(b) {
+  b.ferdig = true; b.el.querySelector('i').style.width = '100%';
+  setTimeout(() => b.el.classList.add('ferdig'), 600);
+  setTimeout(() => b.el.remove(), 1400);
+}
+function oppdaterBilletter() {
+  billetter.forEach((b) => {
+    if (b.ferdig) return;
+    const s = (teller.ms - b.t0) / 1000;
+    b.el.querySelector('i').style.width = `${Math.min(100, s / 45 * 100)}%`;
+    b.el.classList.toggle('sent', s > 25); b.el.classList.toggle('veldig', s > 40);
+  });
+}
+function iSkjerm(x, y) { const r = kameraRekt(), k = ramme.clientWidth / BW * kamera.z; return [(x - r.x0) * k, (y - r.y0) * k]; }
+const bobler = [];
+function boble(a, tittel, tekst, ms) {
+  bobler.filter((b) => b.a === a).forEach((b) => { b.el.remove(); b.slutt = 0; });
+  const el = document.createElement('div');
+  el.className = 'boble'; el.style.setProperty('--f', a.farge);
+  el.innerHTML = `<b class="pix">${esc(tittel)}</b>${esc(kort(tekst, 150))}`;
+  lag.appendChild(el);
+  bobler.push({ a, el, slutt: performance.now() + ms / Math.max(1, FART * 0.7) });
+}
+function emojiBoble(a, tegn, ms = 1000) {
+  bobler.filter((b) => b.a === a).forEach((b) => { b.el.remove(); b.slutt = 0; });
+  const el = document.createElement("div");
+  el.className = "boble emoji"; el.textContent = tegn;
+  lag.appendChild(el);
+  bobler.push({ a, el, emoji: true, slutt: performance.now() + ms / Math.max(1, FART * 0.7) });
+}
+function flyt(a, tekst, farge) {
+  const [x, y] = iSkjerm(a.skjerm ? a.skjerm[0] : 0, a.skjerm ? a.skjerm[1] - 36 : 0);
+  lagFlyt(x, y, tekst, farge);
+}
+function flytVed(st, tekst, farge) {
+  const [sx, sy] = P((st.x0 + st.x1) / 2, 1.8, (st.z0 + st.z1) / 2);
+  const [x, y] = iSkjerm(sx, sy);
+  lagFlyt(x, y, tekst, farge);
+}
+function lagFlyt(x, y, tekst, farge) {
+  const el = document.createElement('div');
+  el.className = 'flyt pix'; el.textContent = tekst; el.style.color = farge;
+  el.style.left = `${x}px`; el.style.top = `${y}px`;
+  lag.appendChild(el); setTimeout(() => el.remove(), 1500);
+}
+let bannerTimer;
+function banner(tekst) {
+  const b = $('banner'); b.textContent = tekst; b.classList.remove('vis'); void b.offsetWidth; b.classList.add('vis');
+  clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove('vis'), 2300);
+}
+function skjulTittel() { $('tittel').classList.add('skjult'); }
+
+// ======================================================================
+// Hovedløkke
+// ======================================================================
+let forrige = performance.now();
+function ramme_() {
+  const na = performance.now();
+  const dt = Math.min(0.05, (na - forrige) / 1000); forrige = na; tid += dt;
+  slippHendelser(dt);
+  agenter.forEach((a) => oppdaterAgent(a, dt));
+  oppdaterKamera(dt);
+  // slede og kull
+  oppdaterSlede(dt);
+  if (verden.kull && verden.kull.y > 1.05) verden.kull.y = Math.max(1.05, verden.kull.y - dt * 9);
+  // kaffemaskinen: vannet går ned og kanna fylles mens den trakter
+  if (verden.lyser.kaffe > t()) { verden.kaffeVann = Math.max(0, verden.kaffeVann - dt * 0.25); verden.kaffeKanne = Math.min(1, verden.kaffeKanne + dt * 0.25); }
+  else verden.kaffeVann = Math.min(1, verden.kaffeVann + dt * 0.04);
+  // tegning
+  g.save();
+  if (verden.risting > t()) g.translate(Math.round((Math.random() - .5) * 4), Math.round((Math.random() - .5) * 4));
+  g.drawImage(statisk, 0, 0);
+  tegnVindusSno(); tegnGirlander();
+  const liste = [];
+  tegnStasjoner(liste);
+  agenter.forEach((a) => liste.push({ z: a.z + 0.2, f: () => tegnNisse(a) }));
+  liste.sort((p, q) => p.z - q.z).forEach((d) => d.f());
+  tegnLys();
+  tegnPartikler(dt);
+  g.restore();
+  const r = kameraRekt();
+  // Klipp kilderuta til lerretet og tegn resten svart (drawImage med kilde utenfor er ikke likt i alle nettlesere).
+  const sx0 = Math.max(0, r.x0), sy0 = Math.max(0, r.y0), sx1 = Math.min(BW, r.x0 + r.w), sy1 = Math.min(BH, r.y0 + r.h), sk = BW / r.w;
+  if (sx0 > r.x0 || sy0 > r.y0 || sx1 < r.x0 + r.w || sy1 < r.y0 + r.h) { gVis.fillStyle = '#060403'; gVis.fillRect(0, 0, BW, BH); }
+  gVis.drawImage(verdenLerret, sx0, sy0, sx1 - sx0, sy1 - sy0, (sx0 - r.x0) * sk, (sy0 - r.y0) * sk, (sx1 - sx0) * sk, (sy1 - sy0) * sk);
+  plasserDom();
+  oppdaterTall(); oppdaterBilletter();
+  requestAnimationFrame(ramme_);
+}
+const snofnugg = Array.from({ length: 30 }, (_, i) => ({ v: i % 2, u: Math.random(), y: Math.random(), f: .08 + Math.random() * .15 }));
+function tegnVindusSno() {
+  for (const s of snofnugg) {
+    s.y = (s.y + s.f * 0.016) % 1;
+    const [a, b] = VINDUER[s.v];
+    const [x, y] = P(a + 0.05 + s.u * (b - a - 0.1), 2.8 - s.y * 1.3, 0);
+    px(x, y, 1, 1, '#fff');
+  }
+}
+function tegnGirlander() {
+  // granranke langs takbjelken, i buer mellom stolpene
+  for (let x = 0.2; x < ROM.b - 0.1; x += 0.22) {
+    const fase = (x % 2.5) / 2.5, y = 2.88 - Math.sin(fase * Math.PI) * 0.22;
+    const [sx, sy] = P(x, y, 0.3);
+    px(sx - 2, sy - 1, 4, 3, '#1e3f23'); px(sx - 1, sy - 2, 3, 2, '#2d5a32'); px(sx, sy, 1, 1, '#3d7a44');
+    const n = Math.round(x / 0.22);
+    if (n % 11 === 5) { px(sx - 1, sy + 2, 3, 3, '#b3122a'); px(sx - 1, sy + 2, 1, 1, '#ff8a8a'); }
+    else if (n % 11 === 9) { px(sx, sy + 2, 2, 3, '#6b4422'); px(sx, sy + 3, 2, 1, '#8a5a30'); }
+    else if (n % 4 === 1) px(sx, sy + 1, 1, 1, Math.floor(t() * 1.5 + n * 0.7) % 3 ? '#ffcf6b' : '#a8752a');
+  }
+}
+function tegnPartikler(dt) {
+  for (let i = partikler.length - 1; i >= 0; i--) {
+    const p = partikler[i];
+    p.liv -= dt; if (p.liv <= 0) { partikler.splice(i, 1); continue; }
+    p.vy -= 9 * dt * (p.str === 2 && p.y < .2 ? 0 : 1);
+    p.x += p.vx * dt; p.y = Math.max(0, p.y + p.vy * dt); p.z += p.vz * dt;
+    const [sx, sy] = P(p.x, p.y, p.z);
+    px(sx, sy, p.str, p.str, p.farge);
+  }
+}
+// Navneskilt: ett over hvert kontor og ett på veggen bak verksmesteren.
+const skilt = [];
+function lagSkilt(x, y, z) {
+  const el = document.createElement('div');
+  el.className = 'skilt pix'; lag.appendChild(el);
+  const s = { el, x, y, z }; skilt.push(s); return s;
+}
+const kontorSkilt = KONTORER.map(([cx, cz]) => lagSkilt(cx, 0.95, cz - 1.0));
+// Hva hver stasjon er til, og hvilket verktøy den står for.
+for (const [x, y, z, tittel, verktoy, farge] of [
+  [3.35, 2.2, 0.1, '📬 Postkassen', 'les_pr · PR-en kommer inn', '#e0c06a'],
+  [1.4, 1.3, 4.05, '📖 Regelboka', 'les_retningslinjer', '#f4ead2'],
+  [18.35, 2.65, 1.0, '🗄️ Arkivet', 'les_fil · koden før PR-en', '#8fb0e8'],
+  [18.9, 2.2, 6.65, '🔦 Søkeskapet', 'finn_bruk', '#ffd166'],
+  [1.75, 0.75, 10.0, '🧰 Verktøykassen', 'andre verktøy', '#ff8a7a'],
+  [5.2, 0.85, 10.95, '🧾 Diff-båndet', 'les_diff · endringene', '#7ee787'],
+  [HYLLE.x0 - 0.55, 0.7, 4.25, '📦 Overlevering', 'oppdrag og svar', '#e0b04a'],
+  [16.5, 1.75, 10.85, '🛷 GitHub-sleden', 'kommentarer → PR', '#7ee787'],
+]) {
+  const sk = lagSkilt(x, y, z);
+  sk.el.classList.add('stasjon');
+  sk.el.innerHTML = `${tittel}<small>${verktoy}</small>`;
+  sk.el.style.setProperty('--f', farge);
+}
+const mesterSkilt = lagSkilt(10, 2.8, 0.05);
+mesterSkilt.el.textContent = '🎅 verksmesteren'; mesterSkilt.el.style.setProperty('--f', FARGER.verksmesteren);
+function plasserDom() {
+  kontorSkilt.forEach((s, i) => {
+    const e = kontorEier[i];
+    const tekst = e ? `${e.ikon} ${e.navn}` : 'ledig kontor';
+    if (s.el.textContent !== tekst) { s.el.textContent = tekst; s.el.classList.toggle('tom', !e); s.el.style.setProperty('--f', e ? e.farge : '#8a8296'); if (e) { s.el.classList.remove('ny'); void s.el.offsetWidth; s.el.classList.add('ny'); } }
+  });
+  skilt.forEach((s) => {
+    const [sx, sy] = P(s.x, s.y, s.z);
+    const [x, y] = iSkjerm(sx, sy);
+    s.el.style.left = `${x}px`; s.el.style.top = `${y}px`;
+  });
+  const na = performance.now();
+  for (let i = bobler.length - 1; i >= 0; i--) {
+    const b = bobler[i];
+    if (na > b.slutt) { b.el.remove(); bobler.splice(i, 1); continue; }
+    if (!b.a.skjerm) continue;
+    const [x, y] = iSkjerm(b.a.skjerm[0], b.a.skjerm[1] - (b.emoji ? 26 : 38));
+    const kant = b.emoji ? 20 : 140;
+    b.el.style.left = `${Math.max(kant, Math.min(ramme.clientWidth - kant, x))}px`; b.el.style.top = `${y}px`;
+  }
+}
+function oppdaterTall() {
+  $('t-tid').textContent = klokke(teller.ms);
+  $('t-nisser').textContent = teller.nisser;
+  $('t-verktoy').textContent = teller.verktoy;
+  $('t-tokens').textContent = tusen(teller.tokens);
+}
+
+// ======================================================================
+// Loggen: les (live) eller spill av (replay)
+// ======================================================================
+let sett = [], vist = 0, parti = [];
+window.verksted = (h) => parti.push(h);
+// Én innlesing om gangen: to samtidige ville delt samme «parti» og gitt doble hendelser.
+let loggKo = Promise.resolve();
+function lesLogg() { const p = loggKo.then(lesLoggNaa); loggKo = p.catch(() => {}); return p; }
+function lesLoggNaa() {
+  return new Promise((ferdig) => {
+    parti = [];
+    const s = document.createElement('script');
+    s.src = `${LOGG}?t=${Date.now()}`;
+    s.onload = s.onerror = () => { s.remove(); ferdig(parti.slice()); };
+    document.head.appendChild(s);
+  });
+}
+let forstePoll = true;
+async function poll() {
+  if (replay) return;
+  const nye = await lesLogg();
+  if (forstePoll) {
+    forstePoll = false;
+    // En ferdig kjøring fra før: ikke spill den, vent på neste (R spiller den av)
+    if (nye.some((h) => h.type === 'ferdig')) { sett = nye; vist = nye.length; $('tittelhint').textContent = 'Forrige kjøring ligger klar · R = reprise · eller start en ny: npm start'; visStartknapp(); return; }
+  }
+  if (!nye.length) return;
+  const ny = nye.length < sett.length || (sett[0] && nye[0].tekst !== sett[0].tekst);
+  if (ny) nullstill();
+  sett = nye;
+}
+// Første reprise venter på et klikk/tastetrykk på tittelkortet, så lyd og musikk faktisk får spille.
+let ventetPaaStart = false, repriseKlar = false;
+function visStartknapp() {
+  repriseKlar = true;
+  const blink = document.querySelector('#tittel .blink');
+  if (blink && !blink.querySelector('.startknapp')) blink.innerHTML = '<span class="startknapp">▶ Klikk for å spille av · med lyd 🔊</span>';
+}
+function ventPaaStart() {
+  if (ventetPaaStart || params.has('auto')) return Promise.resolve();
+  ventetPaaStart = true;
+  const blink = document.querySelector('#tittel .blink'), hint = $('tittelhint');
+  if (blink) blink.innerHTML = '<span class="startknapp">▶ Klikk for å starte · med lyd 🔊</span>';
+  if (hint) hint.textContent = 'Reprise av siste kjøring · M = lyd av/på';
+  return new Promise((ok) => {
+    const go = () => { removeEventListener('click', go); removeEventListener('keydown', go); ok(); };
+    addEventListener('click', go); addEventListener('keydown', go);
+  });
+}
+async function spillAv() {
+  replay = true;
+  const alle = await lesLogg();
+  if (!alle.length) return;
+  nullstill();
+  await ventPaaStart();
+  try { Lyd.slaaPaa(); Lyd.musikk(true); } catch {}
+  oppdaterLydhint();
+  await nedtelling();
+  sett = alle; vist = 0; loggKlokke = 0; spiller = true;
+}
+// Hendelser slippes inn i verden fra hovedløkka. Under et nærbilde holdes alt nytt igjen
+// (i reprise står klokka stille), så resten av verkstedet bare gjør ferdig det de holdt på med.
+let loggKlokke = 0, spiller = false;
+function slippHendelser(dt) {
+  if (kamera.hold && t() > kamera.holdTil) kamera.hold = false;
+  if (kamera.blokk || kamera.hold) return;
+  if (replay) {
+    if (!spiller) return;
+    loggKlokke += dt * 1000 * FART;
+    while (vist < sett.length && sett[vist].ms <= loggKlokke && !kamera.blokk) håndter(sett[vist++]);
+    if (vist >= sett.length) { spiller = false; if (!params.has('replay')) replay = false; }
+  } else {
+    while (vist < sett.length && !kamera.blokk) håndter(sett[vist++]);
+  }
+}
+function nedtelling() {
+  return new Promise((ferdig) => {
+    skjulTittel();
+    const el = $('nedtelling');
+    const tall = ['3', '2', '1', 'Start!'];
+    let i = 0;
+    const neste = () => {
+      if (i >= tall.length) { el.textContent = ''; ferdig(); return; }
+      el.textContent = tall[i]; lyd(i < 3 ? 'nedtelling' : 'kjor');
+      el.animate([{ transform: 'translate(-50%,-50%) scale(1.8)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }], { duration: 250, easing: 'ease-out' });
+      i++; setTimeout(neste, i === tall.length ? 600 : 750);
+    };
+    neste();
+  });
+}
+function nullstill() {
+  agenter.clear(); kontorEier.length = 0;
+  bobler.forEach((b) => b.el.remove()); bobler.length = 0;
+  billetter.clear(); $('billetter').innerHTML = '';
+  partikler.length = 0;
+  Object.assign(verden, { haug: [], hylle: [], prPaaBord: false, kaffeVann: 0.9, kaffeKanne: 0.4, kaffeplass: [], storPakke: null, pakkeIPost: 0, lyser: {}, slede: nySlede(), kull: null, risting: 0, kaffekoe: 0, ferdig: false });
+  teller = { verktoy: 0, tokens: 0, ms: 0, nisser: 0, oppdrag: 0, levert: 0, avvist: 0, github: 0 };
+  sett = []; vist = 0; ferdigTid = null; loggKlokke = 0; spiller = false;
+  Object.assign(kamera, { z: 1, x: BW / 2, y: BH / 2, fokus: null, blokk: false, antall: 0, naer: 0, sistMs: -1e9, reservert: false, kaffeVist: false, hold: false });
+  document.body.classList.remove('naerbilde');
+  $('stempel').className = 'pix'; const s = $('slutt'); s.classList.add('skjult'); s.style.display = 'none';
+  $('prnavn').textContent = 'Venter på PR …';
+}
+
+// ======================================================================
+// Små hjelpere
+// ======================================================================
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function kort(s, n) { s = String(s ?? '').replace(/[#*`|]/g, '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; }
+function tusen(n) { n = Number(n || 0); return n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1).replace('.', ',')}k` : String(n); }
+function klokke(ms) { const s = Math.floor((ms || 0) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+function tallFra(json, felt) { try { return Number(JSON.parse(json)[felt]) || 0; } catch { return 0; } }
+
+function tilpass() {
+  const k = Math.min(innerWidth / BW, innerHeight / BH);
+  ramme.style.width = `${BW * k}px`; ramme.style.height = `${BH * k}px`;
+  lag.style.fontSize = `${BH * k / 100}px`;
+}
+addEventListener('resize', tilpass);
+function oppdaterLydhint() {
+  const paa = !!(window.Lyd && Lyd.paa), el = $('lydhint');
+  el.textContent = paa ? '🔊 Lyd på · M · R = reprise' : '🔇 Klikk for lyd · M · R = reprise';
+  el.classList.toggle('av', !paa);
+}
+addEventListener('keydown', (e) => {
+  if (e.key === 'r' || e.key === 'R') { ventetPaaStart = true; spillAv(); }
+  try {
+    if (e.key === 'm' || e.key === 'M') { if (Lyd.veksle()) Lyd.musikk(true); }
+    else if (!Lyd.paa) { Lyd.slaaPaa(); Lyd.musikk(true); }
+  } catch {}
+  oppdaterLydhint();
+});
+addEventListener('click', () => {
+  if (repriseKlar && !replay && !$('tittel').classList.contains('skjult')) { repriseKlar = false; ventetPaaStart = true; spillAv(); }
+  try { if (!Lyd.paa) { Lyd.slaaPaa(); Lyd.musikk(true); } } catch {} oppdaterLydhint(); });
+
+tilpass();
+tegnRom();
+requestAnimationFrame(ramme_);
+if (replay) spillAv(); else { setInterval(poll, 1000); poll(); }
+</script>
+</body>
+</html>

@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<title>Verkstedet · Snill eller slem</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Verkstedvisningen. Åpne filen i nettleseren (dobbeltklikk) og kjør verkstedet
+  i en terminal. Siden leser logg/verksted.js hvert sekund og viser hvem som
+  jobber, oppdragene som går mellom nissene, verktøyene og dommen.
+
+  ?replay        spiller av siste kjøring på nytt i sanntid
+  ?replay&fart=4 fire ganger så fort
+  Tast R         spill av siste kjøring på nytt
+-->
+<style>
+  :root {
+    --natt: #0b1020;
+    --natt-2: #121a33;
+    --kort: #172243;
+    --kant: #2a3866;
+    --tekst: #e9eefc;
+    --dempet: #93a0c7;
+    --snill: #3ecf8e;
+    --slem: #ff5c6c;
+    --usikker: #ffc145;
+    --gull: #ffd77a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: radial-gradient(ellipse at 50% -20%, #22305e 0%, var(--natt) 60%);
+    color: var(--tekst);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+  }
+  #sno { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  .side { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 380px; grid-template-rows: auto minmax(0, 1fr); height: 100vh; }
+
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 14px 24px; border-bottom: 1px solid var(--kant); background: rgba(11,16,32,.6); backdrop-filter: blur(6px); }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .3px; }
+  header .pr { color: var(--dempet); font-size: 14px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .maaler { display: flex; gap: 16px; font-variant-numeric: tabular-nums; }
+  .maaler div { text-align: right; }
+  .maaler b { display: block; font-size: 18px; }
+  .maaler span { color: var(--dempet); font-size: 11px; text-transform: uppercase; letter-spacing: .8px; }
+  .status-prikk { width: 10px; height: 10px; border-radius: 50%; background: var(--dempet); }
+  .status-prikk.live { background: var(--snill); box-shadow: 0 0 10px var(--snill); animation: puls 1.4s infinite; }
+
+  main { position: relative; overflow: hidden; }
+  #scene { position: absolute; inset: 0; }
+  #linjer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #linjer path { fill: none; stroke: var(--kant); stroke-width: 2; stroke-dasharray: 6 6; }
+  #linjer path.aktiv { stroke: var(--gull); stroke-dasharray: none; filter: drop-shadow(0 0 4px var(--gull)); }
+
+  .agent { position: absolute; width: 285px; transform: translate(-50%, -50%); background: var(--kort); border: 2px solid var(--kant); border-radius: 16px; padding: 12px 14px; transition: border-color .3s, box-shadow .3s, opacity .4s; }
+  .agent.ny { opacity: 0; }
+  .agent .topp { display: flex; align-items: center; gap: 10px; }
+  .agent .ikon { font-size: 36px; line-height: 1; }
+  .agent .navn { font-weight: 700; font-size: 18px; }
+  .agent .rolle { color: var(--dempet); font-size: 13px; }
+  .agent .tilstand { margin-top: 8px; font-size: 14.5px; min-height: 20px; color: var(--dempet); }
+  .agent .verktoy { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; min-height: 22px; }
+  .agent .verktoy span { font: 11px ui-monospace, Consolas, monospace; background: var(--natt-2); border: 1px solid var(--kant); border-radius: 6px; padding: 2px 6px; }
+  .agent .verktoy span.fersk { border-color: var(--farge); color: var(--farge); animation: blink .8s; }
+  .agent .tokens { margin-top: 6px; font-size: 11px; color: var(--dempet); font-variant-numeric: tabular-nums; }
+  .agent.tenker { border-color: var(--farge); box-shadow: 0 0 22px -4px var(--farge); }
+  .agent.tenker .tilstand { color: var(--tekst); }
+  .agent.ferdig { opacity: .75; }
+  .agent.ferdig .tilstand::before { content: "✓ "; color: var(--snill); }
+
+  .boble { position: absolute; max-width: 330px; background: #fffaf0; color: #1d2340; border-radius: 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.35; box-shadow: 0 10px 30px rgba(0,0,0,.4); transform: translate(-50%, 0); z-index: 5; animation: inn .3s ease-out; }
+  .boble b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: #8a5a00; margin-bottom: 3px; }
+  .boble.svar b { color: #0d7a4f; }
+
+  .konvolutt { position: absolute; font-size: 28px; z-index: 6; transform: translate(-50%, -50%); filter: drop-shadow(0 4px 8px rgba(0,0,0,.5)); pointer-events: none; }
+
+  #dom { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-8deg) scale(.4); opacity: 0; z-index: 10; padding: 18px 40px; border: 8px solid currentColor; border-radius: 18px; font-size: 64px; font-weight: 900; letter-spacing: 6px; text-transform: uppercase; background: rgba(11,16,32,.85); transition: transform .5s cubic-bezier(.2,1.6,.4,1), opacity .3s; text-align: center; }
+  #dom small { display: block; font-size: 16px; letter-spacing: 1px; font-weight: 600; margin-top: 4px; }
+  #dom.vis { opacity: 1; transform: translate(-50%, -50%) rotate(-8deg) scale(1); }
+  #dom.vis.parkert { top: auto; bottom: -40px; transform: translate(-50%, -50%) rotate(-6deg) scale(.55); }
+  #dom.snill { color: var(--snill); } #dom.slem { color: var(--slem); } #dom.usikker { color: var(--usikker); }
+
+  aside { border-left: 1px solid var(--kant); background: rgba(11,16,32,.72); display: flex; flex-direction: column; min-height: 0; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dempet); margin: 14px 16px 8px; }
+  #strom { flex: 1; overflow-y: auto; padding: 0 12px 12px; font-size: 12.5px; }
+  .h { padding: 6px 8px; border-left: 3px solid var(--farge, var(--kant)); margin-bottom: 6px; background: rgba(23,34,67,.6); border-radius: 0 8px 8px 0; animation: inn .25s ease-out; }
+  .h .hvem { font-weight: 700; color: var(--farge); }
+  .h .tid { float: right; color: var(--dempet); font-variant-numeric: tabular-nums; }
+  .h code { font: 11px ui-monospace, Consolas, monospace; color: var(--dempet); word-break: break-all; }
+  .h.oppdrag, .h.svar { background: rgba(255,215,122,.08); }
+  #anmeldelse { max-height: 42%; overflow-y: auto; padding: 0 16px 16px; font-size: 12.5px; border-top: 1px solid var(--kant); display: none; }
+  #anmeldelse.vis { display: block; }
+  #anmeldelse table { border-collapse: collapse; font-size: 11.5px; }
+  #anmeldelse td, #anmeldelse th { border: 1px solid var(--kant); padding: 2px 4px; }
+  #anmeldelse code { font: 11px ui-monospace, Consolas, monospace; color: var(--gull); }
+
+  .tom { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dempet); text-align: center; }
+  .tom code { color: var(--gull); }
+
+  @keyframes puls { 50% { opacity: .4; } }
+  @keyframes blink { from { background: var(--farge); color: var(--natt); } }
+  @keyframes inn { from { opacity: 0; transform: translateY(6px); } }
+  .boble { animation-name: boble-inn; }
+  @keyframes boble-inn { from { opacity: 0; transform: translate(-50%, 8px); } }
+</style>
+</head>
+<body>
+<canvas id="sno"></canvas>
+<div class="side">
+  <header>
+    <div class="status-prikk" id="prikk" title="Leser logg/verksted.js"></div>
+    <h1>🎄 Verkstedet · Snill eller slem</h1>
+    <div class="pr" id="oppgave">Venter på at verksmesteren skal starte …</div>
+    <div class="maaler">
+      <div><b id="m-nisser">0</b><span>nisser</span></div>
+      <div><b id="m-oppdrag">0</b><span>oppdrag</span></div>
+      <div><b id="m-verktoy">0</b><span>verktøykall</span></div>
+      <div><b id="m-tokens">0</b><span>tokens</span></div>
+      <div><b id="m-tid">0,0 s</b><span>tid</span></div>
+    </div>
+  </header>
+  <main>
+    <div id="scene">
+      <svg id="linjer"></svg>
+      <div class="tom" id="tom"><div>Ingen kjøring ennå.<br><br>Start verkstedet i en terminal:<br><code>cd node &amp;&amp; npm start</code></div></div>
+      <div id="dom"></div>
+    </div>
+  </main>
+  <aside>
+    <h2>Hendelser</h2>
+    <div id="strom"></div>
+    <div id="anmeldelse"></div>
+  </aside>
+</div>
+
+<script>
+// ---------- Innstillinger ----------
+const LOGG = 'logg/verksted.js';
+const params = new URLSearchParams(location.search);
+let replay = params.has('replay');
+const FART = Number(params.get('fart')) || 1;
+
+const ROLLER = {
+  verksmesteren: 'Fordeler jobben, setter sammen anmeldelsen',
+  sikkerhetsnissen: 'Sikkerhet og personvern',
+  lesbarhetsnissen: 'Navn, kommentarer og struktur',
+  kontrollnissen: 'Sjekker anmeldelsen mot diffen',
+  testnissen: 'Foreslår tester for endringene',
+};
+const FARGER = ['#ff8fb1', '#5cc8ff', '#b388ff', '#7ee787', '#ffa657', '#79c0ff', '#f778ba'];
+const MESTERFARGE = '#ffd77a';
+
+// ---------- Tilstand ----------
+let sett = [];          // alle hendelser fra filen, i rekkefølge
+let vist = 0;           // hvor mange som er tegnet
+let agenter = new Map();
+let tall = { oppdrag: 0, verktoy: 0, tokens: 0, ms: 0 };
+let kjorer = false;
+
+const $ = (id) => document.getElementById(id);
+const scene = $('scene');
+
+// ---------- Lese loggfilen (JSONP: hver linje kaller verksted(...)) ----------
+let parti = [];
+window.verksted = (h) => parti.push(h);
+
+function lesLogg() {
+  return new Promise((ferdig) => {
+    parti = [];
+    const s = document.createElement('script');
+    s.src = `${LOGG}?t=${Date.now()}`;
+    s.onload = s.onerror = () => { s.remove(); ferdig(parti.slice()); };
+    document.head.appendChild(s);
+  });
+}
+
+async function poll() {
+  const nye = await lesLogg();
+  if (!nye.length) return;
+  const nyKjoring = nye.length < sett.length || (sett[0] && nye[0].tekst !== sett[0].tekst);
+  if (nyKjoring) nullstill();
+  sett = nye;
+  if (!replay) while (vist < sett.length) tegn(sett[vist++]);
+}
+
+// ---------- Avspilling av siste kjøring ----------
+async function spillAv() {
+  replay = true;
+  const alle = await lesLogg();
+  if (!alle.length) return;
+  nullstill();
+  sett = alle;
+  const t0 = performance.now();
+  const steg = () => {
+    const na = (performance.now() - t0) * FART;
+    while (vist < sett.length && sett[vist].ms <= na) tegn(sett[vist++]);
+    if (vist < sett.length) requestAnimationFrame(steg);
+    else replay = params.has('replay') ? true : false;
+  };
+  requestAnimationFrame(steg);
+}
+
+// ---------- Tegning ----------
+function nullstill() {
+  vist = 0; sett = []; tall = { oppdrag: 0, verktoy: 0, tokens: 0, ms: 0 };
+  agenter.forEach((a) => a.el.remove()); agenter.clear();
+  document.querySelectorAll('.boble, .konvolutt').forEach((e) => e.remove());
+  $('linjer').innerHTML = ''; $('strom').innerHTML = '';
+  $('dom').className = ''; $('anmeldelse').className = ''; $('anmeldelse').innerHTML = '';
+  $('tom').style.display = ''; $('oppgave').textContent = 'Venter på at verksmesteren skal starte …';
+  oppdaterMaalere();
+}
+
+function farge(navn, niva) {
+  if (niva === 0) return MESTERFARGE;
+  return FARGER[[...agenter.values()].filter((a) => a.niva > 0).length % FARGER.length];
+}
+
+function lagAgent(h) {
+  const el = document.createElement('div');
+  el.className = 'agent ny';
+  const f = farge(h.agent, h.niva);
+  el.style.setProperty('--farge', f);
+  el.innerHTML = `
+    <div class="topp"><div class="ikon">${h.ikon || '🤖'}</div>
+      <div><div class="navn">${esc(h.agent)}</div><div class="rolle">${esc(ROLLER[h.agent] || (h.niva ? 'Nisse' : 'Verksmester'))}</div></div></div>
+    <div class="tilstand">Starter …</div>
+    <div class="verktoy"></div>
+    <div class="tokens"></div>`;
+  scene.appendChild(el);
+  const a = { navn: h.agent, niva: h.niva, forelder: h.forelder, farge: f, el, inn: 0, ut: 0, verktoy: new Map() };
+  agenter.set(h.agent, a);
+  plasser();
+  requestAnimationFrame(() => el.classList.remove('ny'));
+  return a;
+}
+
+// Verksmesteren øverst, nissene på en bue under. Dypere nisser under sin forelder.
+function plasser() {
+  const W = scene.clientWidth, H = scene.clientHeight;
+  const nivaer = {};
+  agenter.forEach((a) => (nivaer[a.niva] ||= []).push(a));
+  Object.entries(nivaer).forEach(([niva, liste]) => {
+    const y = niva == 0 ? H * 0.2 : H * (0.2 + 0.42 * niva);
+    liste.forEach((a, i) => {
+      const x = W * ((i + 1) / (liste.length + 1));
+      a.x = x; a.y = Math.min(y, H - 110);
+      a.el.style.left = `${a.x}px`; a.el.style.top = `${a.y}px`;
+    });
+  });
+  tegnLinjer();
+}
+
+function tegnLinjer() {
+  const svg = $('linjer');
+  svg.innerHTML = '';
+  agenter.forEach((a) => {
+    const f = a.forelder && agenter.get(a.forelder);
+    if (!f) return;
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    const my = (f.y + a.y) / 2;
+    p.setAttribute('d', `M${f.x},${f.y + 60} C${f.x},${my} ${a.x},${my} ${a.x},${a.y - 60}`);
+    p.id = `linje-${a.navn}`;
+    if (a.aktiv) p.classList.add('aktiv');
+    svg.appendChild(p);
+  });
+}
+
+function settLinje(navn, aktiv) {
+  const a = agenter.get(navn); if (a) a.aktiv = aktiv;
+  const p = document.getElementById(`linje-${navn}`);
+  if (p) p.classList.toggle('aktiv', aktiv);
+}
+
+function tilstand(a, tekst, tenker) {
+  a.el.querySelector('.tilstand').textContent = tekst;
+  a.el.classList.toggle('tenker', !!tenker);
+}
+
+function send(fra, til, symbol, tekst, type) {
+  const A = agenter.get(fra), B = agenter.get(til);
+  if (!A || !B) return;
+  const k = document.createElement('div');
+  k.className = 'konvolutt'; k.textContent = symbol;
+  scene.appendChild(k);
+  k.animate([{ left: `${A.x}px`, top: `${A.y}px` }, { left: `${B.x}px`, top: `${B.y}px` }], { duration: 900 / Math.max(1, FART / 2), easing: 'ease-in-out', fill: 'forwards' })
+    .onfinish = () => k.remove();
+  // Snakkeboble ved mottakeren
+  document.querySelectorAll(`.boble[data-til="${til}"]`).forEach((b) => b.remove());
+  const b = document.createElement('div');
+  b.className = `boble ${type}`; b.dataset.til = til;
+  b.innerHTML = `<b>${type === 'svar' ? `Svar fra ${esc(fra)}` : `Oppdrag fra ${esc(fra)}`}</b>${esc(kort(tekst, 220))}`;
+  const under = B.niva > 0 && type !== 'svar';
+  b.style.left = `${B.x}px`;
+  b.style.top = under ? `${B.y + 75}px` : `${B.y + 75}px`;
+  scene.appendChild(b);
+  setTimeout(() => b.remove(), (type === 'svar' ? 5000 : 7000) / Math.max(1, FART / 2));
+}
+
+function tegn(h) {
+  $('tom').style.display = 'none';
+  tall.ms = Math.max(tall.ms, h.ms || 0);
+  let a = agenter.get(h.agent);
+  switch (h.type) {
+    case 'start':
+      a = a || lagAgent(h);
+      if (h.niva === 0) { $('oppgave').textContent = h.tekst; kjorer = true; }
+      tilstand(a, h.niva === 0 ? 'Leser oppgaven …' : 'Leser oppdraget …', true);
+      logg(h, `starter`);
+      break;
+    case 'tenker':
+      if (!a) break;
+      a.inn += h.inn || 0; a.ut += h.ut || 0; tall.tokens += (h.inn || 0) + (h.ut || 0);
+      a.el.querySelector('.tokens').textContent = `runde ${h.runde} · ${fmt(a.inn)} inn · ${fmt(a.ut)} ut`;
+      tilstand(a, `Tenker (runde ${h.runde}) …`, true);
+      break;
+    case 'verktoy': {
+      if (!a) break;
+      tall.verktoy++;
+      const v = a.el.querySelector('.verktoy');
+      v.querySelectorAll('.fersk').forEach((s) => s.classList.remove('fersk'));
+      const n = (a.verktoy.get(h.verktoy) || 0) + 1; a.verktoy.set(h.verktoy, n);
+      let chip = v.querySelector(`[data-v="${h.verktoy}"]`);
+      if (!chip) { chip = document.createElement('span'); chip.dataset.v = h.verktoy; v.appendChild(chip); }
+      chip.textContent = n > 1 ? `${h.verktoy} ×${n}` : h.verktoy;
+      chip.classList.add('fersk');
+      tilstand(a, `${h.feil ? '⚠ ' : ''}→ ${h.verktoy} ${kort(visInput(h.input), 40)}`, true);
+      logg(h, `→ <b>${esc(h.verktoy)}</b> <code>${esc(kort(h.input, 90))}</code>${h.feil ? ' ⚠' : ''}`);
+      break;
+    }
+    case 'oppdrag':
+      tall.oppdrag++;
+      if (a) tilstand(a, `Venter på ${h.til} …`, false);
+      // Mottakeren startes i neste hendelse; vent et øyeblikk med konvolutten.
+      // Kom svaret i samme parti (siden lastet midt i en kjøring), hopp over animasjonen.
+      setTimeout(() => {
+        const b = agenter.get(h.til);
+        if (b && b.el.classList.contains('ferdig')) return;
+        settLinje(h.til, true); send(h.agent, h.til, '✉️', h.tekst, 'oppdrag');
+      }, 60);
+      logg(h, `📨 oppdrag til <b>${esc(h.til)}</b><br><code>${esc(kort(h.tekst, 160))}</code>`);
+      break;
+    case 'svar':
+      if (a) { tilstand(a, h.stoppet === 'feil' ? 'Feilet' : `Leverte til ${h.til}`, false); a.el.classList.add('ferdig'); }
+      settLinje(h.agent, false);
+      send(h.agent, h.til, '📜', h.tekst, 'svar');
+      { const m = agenter.get(h.til); if (m) tilstand(m, 'Leser svaret …', true); }
+      logg(h, `📜 svar til <b>${esc(h.til)}</b><br><code>${esc(kort(h.tekst, 160))}</code>`);
+      break;
+    case 'ferdig':
+      if (a) { tilstand(a, 'Anmeldelsen er klar', false); a.el.classList.add('ferdig'); }
+      kjorer = false;
+      if (h.inn) tall.tokens = h.inn + h.ut;
+      visDom(h.tekst);
+      logg(h, `🎄 ferdig${h.kall ? ` · ${h.kall} kall til modellen` : ''}`);
+      break;
+  }
+  oppdaterMaalere();
+}
+
+function visDom(tekst) {
+  const m = /dom(?:men)?\s*(?:er)?\s*:?\s*\**\s*(snill|slem|sjekkes to ganger)/i.exec(tekst || '');
+  const d = $('dom');
+  if (m) {
+    const ord = m[1].toLowerCase();
+    const klasse = ord === 'snill' ? 'snill' : ord === 'slem' ? 'slem' : 'usikker';
+    const under = { snill: 'kan godkjennes', slem: 'må fikses først', usikker: 'et menneske må se på den' }[klasse];
+    d.innerHTML = `${ord === 'sjekkes to ganger' ? 'Sjekkes to ganger' : ord}<small>${under}</small>`;
+    d.className = klasse;
+    requestAnimationFrame(() => d.classList.add('vis'));
+    setTimeout(() => d.classList.add('parkert'), 4500 / Math.max(1, FART / 2));
+  }
+  const an = $('anmeldelse');
+  an.innerHTML = `<h2 style="margin:14px 0 8px">Anmeldelsen</h2>${md(tekst || '')}`;
+  an.className = 'vis';
+}
+
+function logg(h, html) {
+  const a = agenter.get(h.agent);
+  const el = document.createElement('div');
+  el.className = `h ${h.type}`;
+  el.style.setProperty('--farge', a ? a.farge : 'var(--kant)');
+  el.innerHTML = `<span class="tid">${sek(h.ms)}</span><span class="hvem">${a ? a.el.querySelector('.ikon').textContent : ''} ${esc(h.agent)}</span> ${html}`;
+  const s = $('strom');
+  s.appendChild(el);
+  s.scrollTop = s.scrollHeight;
+}
+
+function oppdaterMaalere() {
+  $('m-nisser').textContent = [...agenter.values()].filter((a) => a.niva > 0).length;
+  $('m-oppdrag').textContent = tall.oppdrag;
+  $('m-verktoy').textContent = tall.verktoy;
+  $('m-tokens').textContent = fmt(tall.tokens);
+  $('m-tid').textContent = sek(tall.ms);
+  $('prikk').classList.toggle('live', kjorer);
+}
+
+// ---------- Små hjelpere ----------
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function kort(s, n) { s = String(s ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; }
+function fmt(n) { return Number(n || 0).toLocaleString('nb-NO'); }
+function sek(ms) { return `${((ms || 0) / 1000).toFixed(1).replace('.', ',')} s`; }
+function visInput(i) { try { const o = JSON.parse(i); return Object.values(o).join(' '); } catch { return i || ''; } }
+function md(t) {
+  const linjer = esc(t).split('\n');
+  let ut = '', tabell = false;
+  for (const l of linjer) {
+    if (/^\|/.test(l)) {
+      if (/^\|[\s|:-]+\|$/.test(l)) continue;
+      if (!tabell) { ut += '<table>'; tabell = true; }
+      ut += `<tr>${l.split('|').slice(1, -1).map((c) => `<td>${inl(c.trim())}</td>`).join('')}</tr>`;
+      continue;
+    }
+    if (tabell) { ut += '</table>'; tabell = false; }
+    if (/^#{1,6} /.test(l)) ut += `<p><b>${inl(l.replace(/^#+ /, ''))}</b></p>`;
+    else if (/^\s*[-*] /.test(l)) ut += `<div>• ${inl(l.replace(/^\s*[-*] /, ''))}</div>`;
+    else if (l.trim()) ut += `<p style="margin:4px 0">${inl(l)}</p>`;
+  }
+  return ut + (tabell ? '</table>' : '');
+}
+function inl(s) { return s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<code>$1</code>'); }
+
+// ---------- Snø ----------
+const c = $('sno'), g = c.getContext('2d');
+let fnugg = [];
+function storrelse() { c.width = innerWidth; c.height = innerHeight; fnugg = Array.from({ length: 90 }, () => ({ x: Math.random() * c.width, y: Math.random() * c.height, r: Math.random() * 1.8 + .4, v: Math.random() * .5 + .2 })); plasser(); }
+function sno() {
+  g.clearRect(0, 0, c.width, c.height); g.fillStyle = 'rgba(255,255,255,.55)';
+  for (const f of fnugg) { f.y += f.v; f.x += Math.sin(f.y / 40) * .3; if (f.y > c.height) f.y = -4; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 7); g.fill(); }
+  requestAnimationFrame(sno);
+}
+addEventListener('resize', storrelse);
+addEventListener('keydown', (e) => { if (e.key === 'r' || e.key === 'R') spillAv(); });
+storrelse(); sno();
+
+// ---------- Start ----------
+if (replay) spillAv();
+setInterval(poll, 1000);
+poll();
+</script>
+</body>
+</html>
