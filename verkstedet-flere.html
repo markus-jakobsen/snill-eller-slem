@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nisseverkstedet · flere PR-er samtidig</title>
+<style>
+  :root { --mono: "Cascadia Mono", Consolas, "Courier New", monospace; }
+  html, body { margin: 0; height: 100%; background: #0b0705; color: #f3e6cf; font-family: var(--mono); overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 1.4vh; padding: 1vh 1.6vh; background: #1a110a; border-bottom: .3vh solid #6b4a2a; }
+  header h1 { font-size: 2.2vh; color: #ffd166; margin: 0; letter-spacing: .2vh; white-space: nowrap; }
+  #status { flex: 1; font-size: 1.5vh; color: #cdbb9b; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  button { font: inherit; cursor: pointer; }
+  .gul { font-size: 1.7vh; color: #1a0f08; background: #ffd166; border: .25vh solid #b8962e; padding: .6vh 1.3vh; }
+  .gul:hover { background: #ffe29a; }
+  .mork { font-size: 1.5vh; color: #f3e6cf; background: #2a1a0e; border: .25vh solid #6b4a2a; padding: .55vh 1.1vh; }
+  .mork:hover { border-color: #ffd166; }
+  #fliser { flex: 1; display: grid; gap: 1vh; padding: 1vh; min-height: 0; }
+  .flis { position: relative; background: #000; border: .3vh solid #3a2a1a; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .flis.fokus { border-color: #ffd166; }
+  .flis .topp { display: flex; align-items: center; gap: 1vh; font-size: 1.45vh; padding: .45vh .9vh; background: #1a110a; }
+  .flis .topp b { color: #ffd166; font-weight: normal; }
+  .flis .topp .t { flex: 1; color: #cdbb9b; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .flis .topp .lyd { color: #ffd166; }
+  .flis .topp button { font-size: 1.3vh; padding: .1vh .7vh; background: #2a1a0e; color: #f3e6cf; border: .2vh solid #6b4a2a; }
+  .flis .topp button:hover { border-color: #ffd166; }
+  .flis iframe { flex: 1; border: 0; width: 100%; min-height: 0; background: #000; }
+  .flis .dekke { position: absolute; left: 0; right: 0; bottom: 0; top: 3.2vh; cursor: pointer; }
+  .flis.fokus .dekke { display: none; }
+  .chip { font-size: 1.2vh; padding: .1vh .8vh; border: .2vh solid currentColor; text-transform: uppercase; white-space: nowrap; }
+  .snill { color: #3ccf6e; } .slem { color: #ff4d5e; } .usikker { color: #ffc145; } .gaar { color: #9fd3ff; }
+  #fliser.stor .flis:not(.fokus) { display: none; }
+  #fliser.stor { grid-template-columns: 1fr !important; grid-template-rows: 1fr !important; }
+  .tom { place-self: center; text-align: center; }
+  .tom h2 { font-size: 5vh; color: #ffd166; margin: 0 0 1vh; }
+  .tom p { font-size: 1.8vh; color: #cdbb9b; margin: 0 0 3vh; }
+  .tom .gul { font-size: 2.6vh; padding: 1.2vh 3vh; }
+  #velger { position: fixed; inset: 0; z-index: 10; background: radial-gradient(#24160cf4, #0b0705fd); display: none; place-items: center; }
+  #velger.apen { display: grid; }
+  #velger > div { width: 80%; max-width: 140vh; }
+  .v-topp { display: flex; justify-content: space-between; font-size: 1.6vh; color: #b8962e; letter-spacing: .3vh; }
+  .v-topp span:last-child { cursor: pointer; }
+  .v-tittel { font-size: 4vh; color: #ffd166; margin: .6vh 0 2vh; }
+  .v-tittel small { display: block; font-size: 1.8vh; color: #cdbb9b; margin-top: .6vh; }
+  .liste { display: grid; grid-template-columns: repeat(auto-fit, minmax(30%, 1fr)); gap: 1.6vh; }
+  .prkort { text-align: left; color: #f3e6cf; background: #2a1a0ecc; border: .3vh solid #6b4a2a; padding: 1.8vh; display: flex; flex-direction: column; gap: .8vh; min-height: 16vh; }
+  .prkort:hover { border-color: #ffd166; transform: translateY(-.3vh); }
+  .prkort b { color: #ffd166; font-size: 3vh; font-weight: normal; }
+  .prkort .t { font-size: 1.7vh; line-height: 1.4; flex: 1; }
+  .prkort small { font-size: 1.25vh; color: #9b8bb0; }
+  .prkort .chip { align-self: flex-start; }
+  .prkort.opptatt { opacity: .55; cursor: default; transform: none; }
+  .v-fot { display: flex; justify-content: space-between; align-items: center; margin-top: 2vh; font-size: 1.4vh; color: #9b8bb0; }
+  .ingen-server { place-self: center; text-align: center; font-size: 2vh; color: #cdbb9b; line-height: 1.7; }
+  .ingen-server code { color: #ffd166; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎅 NISSEVERKSTEDET</h1>
+  <span id="status">Kobler til …</span>
+  <button class="mork" id="nullstill" type="button" title="Stopp alt og start fra scratch">↺ Nullstill</button>
+  <button class="mork" id="lydknapp" type="button" title="Lyd for flisen i fokus">🔇 Lyd av</button>
+  <button class="mork" id="storknapp" type="button" title="Vis bare flisen i fokus">⛶ Stor</button>
+  <button class="gul" id="leggtil" type="button">➕ Velg PR</button>
+</header>
+<main id="fliser"></main>
+<div id="velger">
+  <div>
+    <div class="v-topp"><span>📬 POSTKASSEN</span><span id="lukk">✕ ESC</span></div>
+    <div class="v-tittel">Hvilke PR-er skal verkstedet ta?<small>Hver PR får sitt eget verksted med de ekte agentene. Flere kan kjøre samtidig.</small></div>
+    <div class="liste" id="liste"></div>
+    <div class="v-fot"><span id="v-status"></span><button class="gul" id="alle" type="button">🎄 Alle samtidig</button></div>
+  </div>
+</div>
+<script>
+// Flervisning: ett verksted (verkstedet-spill.html i en iframe) per PR, side om side.
+// Krever demo/server.mjs, som kjører agentene og skriver logg/verksted-<pr>.js per PR.
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const klokke = (ms) => { const s = Math.floor((ms || 0) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const HISTORIKK = 'nisseverksted-historikk';
+
+let prer = [], status = { kjorer: [], ko: [], ferdige: [], maks: 3 }, fokus = null, lydPaa = false;
+const fliser = new Map();   // nr → { el, ramme }
+const fjernet = new Set();  // fliser brukeren har lukket (vises igjen om PR-en startes på nytt)
+
+function domIdag(nr) {
+  try {
+    const idag = new Date().toDateString(); let sist = null;
+    for (const x of JSON.parse(localStorage.getItem(HISTORIKK) || '[]')) {
+      if (new Date(x.tid).toDateString() !== idag) continue;
+      for (const p of x.prs) if (String(p.nr) === String(nr)) sist = p;
+    }
+    return sist;
+  } catch { return null; }
+}
+
+// ---------------------------------------------------------------- fliser
+function lagFlis(nr) {
+  const p = prer.find((x) => x.nr === nr) || { tittel: '' };
+  const el = document.createElement('section');
+  el.className = 'flis';
+  el.innerHTML = `<div class="topp"><b>PR #${esc(nr)}</b><span class="t">${esc(p.tittel)}</span><span class="st"></span><span class="lyd"></span>
+      <button type="button" data-g="stopp" title="Stopp kjøringen">⏹</button><button type="button" data-g="lukk" title="Lukk flisen">✕</button></div>
+    <iframe allow="autoplay" title="Verksted for PR #${esc(nr)}" src="verkstedet-spill.html?logg=logg/verksted-${encodeURIComponent(nr)}.js&innebygd=1"></iframe>
+    <div class="dekke" title="Klikk for fokus og lyd"></div>`;
+  const ramme = el.querySelector('iframe');
+  el.querySelector('.dekke').addEventListener('click', () => settFokus(nr));
+  el.querySelector('[data-g="stopp"]').addEventListener('click', () => post('api/stopp', { pr: nr }).then(oppdater));
+  el.querySelector('[data-g="lukk"]').addEventListener('click', () => {
+    if (erAktiv(nr)) return;
+    fjernet.add(nr); el.remove(); fliser.delete(nr);
+    if (fokus === nr) fokus = null;
+    tegnFliser();
+  });
+  ramme.addEventListener('load', () => sendLyd());
+  fliser.set(nr, { el, ramme });
+  $('fliser').appendChild(el);
+  if (!fokus) settFokus(nr);
+}
+const erAktiv = (nr) => status.kjorer.some((k) => k.nr === nr) || status.ko.includes(nr);
+
+function tegnFliser() {
+  const n = fliser.size, g = $('fliser');
+  if (!n) {
+    g.style.gridTemplateColumns = '1fr'; g.style.gridTemplateRows = '1fr';
+    if (!g.querySelector('.tom, .ingen-server')) g.innerHTML = prer.length
+      ? '<div class="tom"><h2>Snill eller slem?</h2><p>Velg én eller flere PR-er. Hver får sitt eget verksted.</p><button class="gul" type="button" onclick="aapne()">➕ Velg PR-er</button></div>'
+      : '<div class="ingen-server">Fant ikke serveren.<br>Start den fra repoet med <code>node demo/server.mjs</code><br>og åpne <code>http://127.0.0.1:8765/</code></div>';
+    return;
+  }
+  g.querySelector('.tom, .ingen-server')?.remove();
+  // 1 → hel, 2 → side om side, 3–4 → 2×2, 5–6 → 3×2 (flisene holder seg nær 16:9)
+  const [k, r] = n === 1 ? [1, 1] : n === 2 ? [2, 1] : n <= 4 ? [2, 2] : [3, Math.ceil(n / 3)];
+  g.style.gridTemplateColumns = `repeat(${k}, 1fr)`; g.style.gridTemplateRows = `repeat(${r}, 1fr)`;
+  for (const [nr, f] of fliser) {
+    f.el.classList.toggle('fokus', nr === fokus);
+    const kj = status.kjorer.find((x) => x.nr === nr), d = domIdag(nr);
+    f.el.querySelector('.st').innerHTML = kj ? `<span class="chip gaar">▶ pågår ${klokke(Date.now() - kj.start)}</span>`
+      : status.ko.includes(nr) ? '<span class="chip usikker">i kø</span>'
+      : d ? `<span class="chip ${esc(d.klasse)}">${esc(d.ord || '?')}</span>` : '';
+    f.el.querySelector('.lyd').textContent = nr === fokus && lydPaa ? '🔊' : '';
+    f.el.querySelector('[data-g="stopp"]').style.display = erAktiv(nr) ? '' : 'none';
+    f.el.querySelector('[data-g="lukk"]').style.display = erAktiv(nr) ? 'none' : '';
+  }
+}
+
+function settFokus(nr) {
+  fokus = nr;
+  tegnFliser();
+  sendLyd();
+}
+// Bare flisen i fokus har lyd, ellers blir det tre julemusikker oppå hverandre.
+function sendLyd() {
+  for (const [nr, f] of fliser) {
+    try { f.ramme.contentWindow.postMessage({ lyd: lydPaa && nr === fokus }, location.origin); } catch {}
+  }
+  $('lydknapp').textContent = lydPaa ? '🔊 Lyd på' : '🔇 Lyd av';
+}
+
+// ---------------------------------------------------------------- server
+async function post(url, data) {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+  return r.json().then((j) => (r.ok ? j : Promise.reject(j)));
+}
+async function oppdater() {
+  try { status = await (await fetch('api/status', { cache: 'no-store' })).json(); } catch { $('status').textContent = '⚠ Fant ikke serveren (node demo/server.mjs)'; return; }
+  // Fliser for alt som kjører eller venter, pluss det som er ferdig i denne serverøkten
+  const aktive = [...status.kjorer.map((k) => k.nr), ...status.ko];
+  aktive.forEach((nr) => fjernet.delete(nr));
+  for (const nr of [...aktive, ...status.ferdige.map((f) => f.nr)]) if (!fliser.has(nr) && !fjernet.has(nr)) lagFlis(nr);
+  const deler = [];
+  deler.push(status.kjorer.length ? `▶ ${status.kjorer.length} av høyst ${status.maks} kjører` : 'Ingen kjører nå');
+  if (status.ko.length) deler.push(`i kø: ${status.ko.map((n) => '#' + n).join(', ')}`);
+  if (status.feil) deler.push(`⚠ ${status.feil}`);
+  $('status').textContent = deler.join(' · ');
+  tegnFliser();
+  if ($('velger').classList.contains('apen')) tegnVelger();
+}
+
+// ---------------------------------------------------------------- velger
+function tegnVelger() {
+  $('liste').innerHTML = prer.map((p) => {
+    const kj = status.kjorer.some((k) => k.nr === p.nr), ko = status.ko.includes(p.nr), d = domIdag(p.nr);
+    const merke = kj ? '<span class="chip gaar">pågår nå</span>' : ko ? '<span class="chip usikker">i kø</span>' : d ? `<span class="chip ${esc(d.klasse)}">${esc(d.ord || '?')} i dag</span>` : '';
+    return `<button class="prkort${kj || ko ? ' opptatt' : ''}" type="button" data-pr="${esc(p.nr)}"><b>PR #${esc(p.nr)}</b><span class="t">${esc(p.tittel)}</span><small>${esc(p.gren)} → main</small>${merke}</button>`;
+  }).join('');
+  $('v-status').textContent = `Høyst ${status.maks} samtidig, resten venter i kø.`;
+}
+function aapne() { if (!prer.length) return; tegnVelger(); $('velger').classList.add('apen'); }
+function lukk() { $('velger').classList.remove('apen'); }
+async function startPr(nr, giFokus = true) {
+  try { await post('api/kjor', { pr: nr }); fjernet.delete(nr); await oppdater(); if (giFokus) settFokus(nr); }
+  catch (e) { $('v-status').textContent = `⚠ ${e.feil || 'Klarte ikke å starte PR-en.'}`; return false; }
+  return true;
+}
+$('liste').addEventListener('click', async (e) => {
+  const k = e.target.closest('.prkort'); if (!k || k.classList.contains('opptatt')) return;
+  if (await startPr(k.dataset.pr)) lukk();
+});
+$('alle').addEventListener('click', async () => {
+  for (const p of prer) if (!erAktiv(p.nr)) await startPr(p.nr, false);
+  lukk();
+});
+$('lukk').addEventListener('click', lukk);
+$('velger').addEventListener('click', (e) => { if (e.target === $('velger')) lukk(); });
+$('leggtil').addEventListener('click', aapne);
+$('nullstill').addEventListener('click', async () => {
+  const aktive = status.kjorer.length + status.ko.length;
+  if (aktive && !confirm(`Stoppe ${aktive} PR-er som kjører eller venter, og starte helt på nytt?`)) return;
+  try { await post('api/nullstill', {}); } catch { $('status').textContent = '⚠ Fant ikke serveren'; return; }
+  for (const f of fliser.values()) f.el.remove();
+  fliser.clear(); fjernet.clear(); fokus = null;
+  try { localStorage.removeItem(HISTORIKK); } catch {}
+  $('fliser').classList.remove('stor'); $('storknapp').textContent = '⛶ Stor';
+  await oppdater(); tegnFliser(); aapne();
+});
+$('lydknapp').addEventListener('click', () => { lydPaa = !lydPaa; sendLyd(); tegnFliser(); });
+$('storknapp').addEventListener('click', () => {
+  const g = $('fliser'); g.classList.toggle('stor');
+  $('storknapp').textContent = g.classList.contains('stor') ? '▦ Alle' : '⛶ Stor';
+});
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') return lukk();
+  if ($('velger').classList.contains('apen')) return;
+  if (e.key === 'p' || e.key === 'P') aapne();
+  if (e.key === 'm' || e.key === 'M') $('lydknapp').click();
+  if (e.key === 'f' || e.key === 'F') $('storknapp').click();
+  // 1–9 gir fokus til flis nummer n
+  const n = Number(e.key); if (n >= 1 && n <= fliser.size) settFokus([...fliser.keys()][n - 1]);
+});
+
+(async () => {
+  try { prer = await (await fetch('api/prer', { cache: 'no-store' })).json(); } catch { prer = []; }
+  if (!Array.isArray(prer)) prer = [];
+  await oppdater();
+  tegnFliser();
+  setInterval(oppdater, 2000);
+  if (new URLSearchParams(location.search).has('velg') || (!fliser.size && prer.length)) aapne();
+})();
+</script>
+</body>
+</html>

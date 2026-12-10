@@ -1,9 +1,12 @@
-// Liten lokal server for verkstedvisningen: serverer spillet og lar deg velge hvilken PR
-// verkstedet skal gjennomgå. PR-ene legges i kø og kjøres én om gangen med de ekte agentene
-// (node src/index.js i node/), som skriver logg/verksted.js mens spillet viser det live.
+// Liten lokal server for verkstedvisningen: serverer spillet og lar deg velge hvilke PR-er
+// verkstedet skal gjennomgå. Flere PR-er kjøres samtidig med de ekte agentene
+// (node src/index.js i node/), hver med sin egen hendelseslogg logg/verksted-<pr>.js,
+// og verkstedet-flere.html viser ett verksted per PR side om side.
 //
-//   node demo/server.mjs            → http://127.0.0.1:8765/verkstedet-spill.html
-//   PORT=9000 node demo/server.mjs  (annen port)
+//   node demo/server.mjs                   → http://127.0.0.1:8765/
+//   PORT=9000 node demo/server.mjs         (annen port)
+//   MAKS_SAMTIDIG=2 node demo/server.mjs   (høyst 2 PR-er samtidig, resten venter i kø; standard 3)
+//   DEMO_UTEN_API=1 node demo/server.mjs   (spiller av eksempelloggen i stedet for å kalle agentene)
 //
 // Lytter bare på 127.0.0.1. Serverer aldri punktfiler (.env), node_modules eller .git.
 import http from 'node:http';
@@ -14,8 +17,10 @@ import { spawn } from 'node:child_process';
 const ROT = path.resolve(import.meta.dirname, '..');
 const NODE_MAPPE = path.join(ROT, 'node');
 const PR_MAPPE = path.join(ROT, 'data', 'pr');
+const LOGG_MAPPE = path.join(ROT, 'logg');
 const PORT = Number(process.env.PORT) || 8765;
-const PAUSE_MELLOM_KJORINGER_MS = 25_000;   // så resultatsidene rekker å vises før neste PR starter
+const MAKS_SAMTIDIG = Math.max(1, Number(process.env.MAKS_SAMTIDIG) || 3);
+const UTEN_API = ['1', 'true', 'ja'].includes(String(process.env.DEMO_UTEN_API || '').toLowerCase());
 
 const TYPER = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -37,45 +42,64 @@ function prListe() {
   } catch { return []; }
 }
 
-const tilstand = { kjorer: null, ko: [], ferdige: [], nesteStart: 0, feil: null };
-let barn = null, timer = null;
+const kjorer = new Map();          // nr → { nr, start, barn }
+let ko = [];                       // PR-nummer som venter på en ledig plass
+const ferdige = [];                // { nr, kode, tid }
+let feil = null;
+let generasjon = 0;                // økes ved nullstilling, så gamle kjøringer ikke dukker opp igjen som «ferdige»
 
-function oppgaveFor(nr) { return `PR #${nr} har kommet inn. Gå gjennom den og si om den er snill eller slem.`; }
+const oppgaveFor = (nr) => `PR #${nr} har kommet inn. Gå gjennom den og si om den er snill eller slem.`;
+const loggFor = (nr) => path.join(LOGG_MAPPE, `verksted-${nr}.js`);
 
 function startNeste() {
-  if (tilstand.kjorer || !tilstand.ko.length) return;
-  const vent = tilstand.nesteStart - Date.now();
-  if (vent > 0) { clearTimeout(timer); timer = setTimeout(startNeste, vent); return; }
-  if (!fs.existsSync(path.join(NODE_MAPPE, 'node_modules'))) { tilstand.feil = 'Kjør npm install i node/ først.'; return; }
-  const nr = tilstand.ko.shift();
-  tilstand.kjorer = { nr, start: Date.now() }; tilstand.feil = null;
-  console.log(`\n🎄 Starter verkstedet på PR #${nr}`);
-  // Argumentene sendes som liste, uten skall: ingen tekst fra nettleseren blir tolket som kommando.
-  barn = spawn(process.execPath, ['src/index.js', oppgaveFor(nr)], { cwd: NODE_MAPPE, stdio: ['ignore', 'inherit', 'inherit'] });
-  barn.on('exit', (kode) => {
-    tilstand.ferdige.push({ nr, kode, tid: Date.now() });
-    if (kode) tilstand.feil = `PR #${nr} stoppet med kode ${kode}. Se terminalen.`;
-    console.log(`🎁 PR #${nr} ferdig (kode ${kode ?? 'stoppet'})`);
-    tilstand.kjorer = null; barn = null;
-    tilstand.nesteStart = Date.now() + PAUSE_MELLOM_KJORINGER_MS;
-    startNeste();
-  });
-  barn.on('error', (e) => { tilstand.feil = e.message; });
+  while (kjorer.size < MAKS_SAMTIDIG && ko.length) {
+    if (!UTEN_API && !fs.existsSync(path.join(NODE_MAPPE, 'node_modules'))) { feil = 'Kjør npm install i node/ først.'; return; }
+    const nr = ko.shift();
+    feil = null;
+    console.log(`\n🎄 Starter verkstedet på PR #${nr} (${kjorer.size + 1} av høyst ${MAKS_SAMTIDIG} samtidig)`);
+    // Argumentene sendes som liste, uten skall: ingen tekst fra nettleseren blir tolket som kommando.
+    // Utdata får PR-nummeret foran hver linje, så det går an å skille kjøringene i terminalen.
+    const args = UTEN_API ? [path.join(ROT, 'demo', 'falsk-kjoring.mjs'), nr] : ['src/index.js', oppgaveFor(nr)];
+    const barn = spawn(process.execPath, args, {
+      cwd: NODE_MAPPE, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, VERKSTED_LOGG_FIL: loggFor(nr), FORCE_COLOR: '1' },
+    });
+    const merk = (strøm, ut) => {
+      let rest = '';
+      strøm.on('data', (d) => {
+        const linjer = (rest + d).split('\n'); rest = linjer.pop();
+        for (const l of linjer) ut.write(`[#${nr}] ${l}\n`);
+      });
+      strøm.on('end', () => { if (rest) ut.write(`[#${nr}] ${rest}\n`); });
+    };
+    merk(barn.stdout, process.stdout); merk(barn.stderr, process.stderr);
+    const gen = generasjon;
+    kjorer.set(nr, { nr, start: Date.now(), barn });
+    barn.on('exit', (kode) => {
+      if (gen !== generasjon) return;   // stoppet av nullstilling
+      ferdige.push({ nr, kode, tid: Date.now() });
+      if (ferdige.length > 20) ferdige.shift();
+      if (kode) feil = `PR #${nr} stoppet med kode ${kode}. Se terminalen.`;
+      console.log(`🎁 PR #${nr} ferdig (kode ${kode ?? 'stoppet'})`);
+      kjorer.delete(nr);
+      startNeste();
+    });
+    barn.on('error', (e) => { feil = e.message; });
+  }
 }
 
 function leggTil(nr) {
   if (!prListe().some((p) => p.nr === nr)) return `Fant ikke PR #${nr} i data/pr.`;
-  if (tilstand.kjorer?.nr === nr || tilstand.ko.includes(nr)) return null;   // allerede på vei
-  tilstand.ko.push(nr);
-  if (!tilstand.kjorer && tilstand.nesteStart < Date.now()) tilstand.nesteStart = 0;
+  if (kjorer.has(nr) || ko.includes(nr)) return null;   // allerede på vei
+  ko.push(nr);
   startNeste();
   return null;
 }
 
 const status = () => ({
-  kjorer: tilstand.kjorer, ko: tilstand.ko, feil: tilstand.feil,
-  nesteOm: tilstand.ko.length && !tilstand.kjorer ? Math.max(0, tilstand.nesteStart - Date.now()) : 0,
-  ferdige: tilstand.ferdige.slice(-10),
+  kjorer: [...kjorer.values()].map(({ nr, start }) => ({ nr, start })),
+  ko, feil, maks: MAKS_SAMTIDIG,
+  ferdige: ferdige.slice(-10),
 });
 
 // ---------------------------------------------------------------- HTTP
@@ -92,19 +116,32 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/kjor' && req.method === 'POST') {
     const nr = String((await lesKropp(req)).pr ?? '').replace(/^#/, '');
     if (!/^\d{1,6}$/.test(nr)) return json(res, 400, { feil: 'Ugyldig PR-nummer.' });
-    const feil = leggTil(nr);
-    return feil ? json(res, 404, { feil }) : json(res, 200, status());
+    const f = leggTil(nr);
+    return f ? json(res, 404, { feil: f }) : json(res, 200, status());
+  }
+  if (url.pathname === '/api/nullstill' && req.method === 'POST') {
+    // Alt fra start: stopp kjøringer, tøm kø og ferdigliste, slett loggene serveren har laget.
+    generasjon++;
+    ko = []; ferdige.length = 0; feil = null;
+    const barnene = [...kjorer.values()].map((k) => k.barn);
+    kjorer.clear();
+    await Promise.all(barnene.map((b) => new Promise((ok) => { if (b.exitCode !== null) return ok(); b.once('exit', ok); b.kill(); setTimeout(ok, 3000); })));
+    try { for (const f of fs.readdirSync(LOGG_MAPPE)) if (/^verksted-\d+\.js$/.test(f)) fs.rmSync(path.join(LOGG_MAPPE, f), { force: true }); } catch {}
+    console.log('↺ Nullstilt: alle kjøringer stoppet og PR-loggene slettet');
+    return json(res, 200, status());
   }
   if (url.pathname === '/api/stopp' && req.method === 'POST') {
-    tilstand.ko = [];
-    if (barn) barn.kill();
+    // { pr } stopper én PR (også i kø); uten pr stoppes alt.
+    const nr = String((await lesKropp(req)).pr ?? '');
+    if (nr) { ko = ko.filter((n) => n !== nr); kjorer.get(nr)?.barn.kill(); }
+    else { ko = []; for (const k of kjorer.values()) k.barn.kill(); }
     return json(res, 200, status());
   }
   if (req.method !== 'GET') { res.writeHead(405); return res.end(); }
 
   // Statiske filer fra repoet, med strenge grenser.
   let rel = decodeURIComponent(url.pathname);
-  if (rel === '/') rel = '/verkstedet-spill.html';
+  if (rel === '/') rel = '/verkstedet-flere.html';
   const fil = path.resolve(ROT, '.' + rel);
   const deler = path.relative(ROT, fil).split(path.sep);
   if (!fil.startsWith(ROT + path.sep) || deler.some((d) => d.startsWith('.') || d === 'node_modules') || !TYPER[path.extname(fil)]) {
@@ -118,7 +155,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`🎅 Verkstedet: http://127.0.0.1:${PORT}/verkstedet-spill.html`);
-  console.log(`   PR-er: ${prListe().map((p) => '#' + p.nr).join(', ') || '(ingen funnet i data/pr)'} · velg med ➕ i spillet`);
+  console.log(`🎅 Verkstedet: http://127.0.0.1:${PORT}/`);
+  console.log(`   PR-er: ${prListe().map((p) => '#' + p.nr).join(', ') || '(ingen funnet i data/pr)'} · høyst ${MAKS_SAMTIDIG} samtidig · velg med ➕`);
+  if (UTEN_API) console.log('   DEMO_UTEN_API: spiller av demo/eksempel-logg.js, ingen API-kall');
 });
-process.on('SIGINT', () => { if (barn) barn.kill(); process.exit(0); });
+process.on('SIGINT', () => { for (const k of kjorer.values()) k.barn.kill(); process.exit(0); });
