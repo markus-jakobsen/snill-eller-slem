@@ -89,6 +89,7 @@
   #pr-panel { position: absolute; left: 1.4vh; bottom: 1.2vh; z-index: 25; display: none; align-items: center; gap: 1vh; transition: opacity .4s; }
   body.server #pr-panel { display: flex; }
   #pr-panel, #velger, #slutt, .velgknapp, .startknapp { pointer-events: auto; }
+  body.innebygd #pr-panel, body.innebygd #lydhint, body.innebygd .velgknapp { display: none !important; }
   body.naerbilde #pr-panel { opacity: 0; pointer-events: none; }
   #leggtil { font: inherit; font-size: 1.7vh; color: #1a0f08; background: #ffd166; border: .25vh solid #b8962e; padding: .6vh 1.3vh; cursor: pointer; }
   #leggtil:hover { background: #ffe29a; }
@@ -182,11 +183,11 @@
     <div id="stempel" class="pix"></div>
     <div id="nedtelling" class="pix"></div>
     <div id="lydhint" class="pix av">🔇 Klikk for lyd · M · R = reprise</div>
-    <div id="pr-panel" class="pix ingen-reprise"><button id="leggtil" class="pix" type="button">➕ Legg til PR</button><span id="kostatus"></span></div>
+    <div id="pr-panel" class="pix ingen-reprise"><button id="leggtil" class="pix" type="button">➕ Legg til PR</button><a id="kostatus" href="verkstedet-flere.html" style="text-decoration:none"></a></div>
     <div class="kort pix skjult ingen-reprise" id="velger" style="display:none">
       <div>
         <div class="res-topp"><span>📬 POSTKASSEN</span><span id="velger-lukk">✕ ESC</span></div>
-        <div class="res-tittel">Hvilken PR skal verkstedet ta?<small>Den legges i postkassen, og nissene går i gang med de ekte agentene. Flere PR-er står i kø.</small></div>
+        <div class="res-tittel">Hvilken PR skal verkstedet ta?<small>Nissene går i gang med de ekte agentene. Flere PR-er kan gjennomgås samtidig, hver i sitt eget verksted.</small></div>
         <div class="velger-liste" id="velger-liste"></div>
         <div class="res-merk" id="velger-status"></div>
       </div>
@@ -215,6 +216,8 @@ const params = new URLSearchParams(location.search);
 const LOGG = params.get('logg') || 'logg/verksted.js';
 const FART = Number(params.get('fart')) || 1;
 let replay = params.has('replay');
+const innebygd = params.has('innebygd');   // vist som en flis i verkstedet-flere.html
+if (innebygd) document.body.classList.add('innebygd');
 
 const lerret = document.getElementById('skjerm');
 lerret.width = BW; lerret.height = BH;
@@ -1577,7 +1580,7 @@ function lagResultat(hs) {
 // Ekte kjøringer (ikke eksempellogg) huskes i nettleseren, så PR-tavla viser alle PR-ene fra i dag.
 function lesHistorikk() { try { return JSON.parse(localStorage.getItem(HISTORIKK) || '[]'); } catch { return []; } }
 function lagreHistorikk(r) {
-  if (params.has('logg')) return;
+  if (params.has('logg') && !innebygd) return;
   try {
     const h = lesHistorikk().filter((x) => x.signatur !== r.signatur);
     h.push({ signatur: r.signatur, tid: Date.now(), prs: r.sider.map((p) => ({ nr: p.nr, tittel: p.tittel, ord: p.dom.ord, klasse: p.dom.klasse, funn: p.funn.length })) });
@@ -1882,6 +1885,7 @@ async function poll() {
 // ======================================================================
 let prer = [], serverStatus = null, forrigeKlar = false;
 function oppdaterTittelhint() {
+  if (innebygd) { $('tittelhint').textContent = forrigeKlar ? 'Forrige kjøring ligger klar · klikk for reprise' : 'Venter på at verksmesteren starter …'; return; }
   const server = document.body.classList.contains('server');
   $('tittelhint').textContent = [
     forrigeKlar ? 'Forrige kjøring ligger klar · R = reprise' : '',
@@ -1889,6 +1893,7 @@ function oppdaterTittelhint() {
   ].filter(Boolean).join(' · ');
 }
 async function sjekkServer() {
+  if (innebygd) { $('tittelhint').textContent = 'Venter på at verksmesteren starter …'; return; }
   try {
     const r = await fetch('api/prer', { cache: 'no-store' });
     if (!r.ok) return;
@@ -1907,19 +1912,20 @@ async function sjekkServer() {
 async function oppdaterStatus() {
   try { serverStatus = await (await fetch('api/status', { cache: 'no-store' })).json(); } catch { return; }
   const st = serverStatus, deler = [];
-  if (st.kjorer) deler.push(`▶ #${st.kjorer.nr} pågår`);
-  if (st.ko.length) deler.push(`i kø: ${st.ko.map((n) => '#' + n).join(', ')}${st.nesteOm ? ` · starter om ${Math.ceil(st.nesteOm / 1000)} s` : ''}`);
+  if (st.kjorer.length) deler.push(`▶ pågår: ${st.kjorer.map((k) => '#' + k.nr).join(', ')}`);
+  if (st.ko.length) deler.push(`i kø: ${st.ko.map((n) => '#' + n).join(', ')}`);
+  if (st.kjorer.length || st.ko.length) deler.push('se dem i flervisningen');
   if (st.feil) deler.push(`⚠ ${st.feil}`);
   $('kostatus').textContent = deler.join(' · ');
   if (velgerApen()) tegnVelger();
 }
 const velgerApen = () => $('velger').style.display !== 'none';
 function tegnVelger() {
-  const st = serverStatus || { ko: [] };
+  const st = serverStatus || { ko: [], kjorer: [] };
   const idag = new Date().toDateString(), sist = new Map();
   lesHistorikk().filter((x) => new Date(x.tid).toDateString() === idag).forEach((x) => x.prs.forEach((p) => sist.set(String(p.nr), p)));
   $('velger-liste').innerHTML = prer.map((p) => {
-    const pagar = st.kjorer && st.kjorer.nr === p.nr, iKo = st.ko.includes(p.nr), h = sist.get(p.nr);
+    const pagar = (st.kjorer || []).some((k) => k.nr === p.nr), iKo = st.ko.includes(p.nr), h = sist.get(p.nr);
     const merke = pagar ? '<span class="chip usikker">pågår nå</span>' : iKo ? '<span class="chip usikker">i kø</span>' : h ? `<span class="chip ${h.klasse}">${esc(h.ord || '?')} i dag</span>` : '';
     return `<button class="prkort pix${pagar || iKo ? ' opptatt' : ''}" type="button" data-pr="${esc(p.nr)}"><b>PR #${esc(p.nr)}</b><span class="t">${esc(p.tittel)}</span><small>${esc(p.gren)} → main</small>${merke}</button>`;
   }).join('');
@@ -1937,8 +1943,8 @@ async function leggTilPr(nr) {
     const r = await fetch('api/kjor', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pr: nr }) });
     const svar = await r.json();
     if (!r.ok) { $('velger-status').textContent = `⚠ ${svar.feil || 'Klarte ikke å legge til PR-en.'}`; return; }
-    lukkVelger(); lyd('levert'); banner(`📬 PR #${nr} lagt i postkassen`);
-    oppdaterStatus();
+    lukkVelger(); lyd('levert');
+    location.href = 'verkstedet-flere.html';   // hver PR får sitt eget verksted der
   } catch { $('velger-status').textContent = '⚠ Fant ikke serveren (node demo/server.mjs).'; }
 }
 $('leggtil').addEventListener('click', (e) => { e.stopPropagation(); velgerApen() ? lukkVelger() : aapneVelger(); });
@@ -1948,6 +1954,12 @@ $('velger-liste').addEventListener('click', (e) => {
   e.stopPropagation(); leggTilPr(k.dataset.pr);
 });
 $('velger').addEventListener('click', (e) => { if (e.target === $('velger')) lukkVelger(); });
+
+if (innebygd) addEventListener('message', (e) => {
+  if (e.origin !== location.origin || !e.data || typeof e.data.lyd !== 'boolean') return;
+  try { if (e.data.lyd) { Lyd.slaaPaa(); Lyd.musikk(true); } else Lyd.slaaAv(); } catch {}
+  oppdaterLydhint();
+});
 
 // Første reprise venter på et klikk/tastetrykk på tittelkortet, så lyd og musikk faktisk får spille.
 let ventetPaaStart = false, repriseKlar = false;
@@ -2061,7 +2073,7 @@ addEventListener('keydown', (e) => {
 $('slutt').addEventListener('click', () => { if (resultatSynlig()) bladTil(side + 1 < antallSider() ? side + 1 : side); });
 addEventListener('click', (e) => {
   if (!e.target.closest('.ingen-reprise') && repriseKlar && !replay && !$('tittel').classList.contains('skjult')) { repriseKlar = false; ventetPaaStart = true; spillAv(); }
-  try { if (!Lyd.paa) { Lyd.slaaPaa(); Lyd.musikk(true); } } catch {} oppdaterLydhint(); });
+  if (!innebygd) { try { if (!Lyd.paa) { Lyd.slaaPaa(); Lyd.musikk(true); } } catch {} } oppdaterLydhint(); });
 
 tilpass();
 tegnRom();

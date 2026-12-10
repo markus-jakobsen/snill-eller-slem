@@ -10,7 +10,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const FIL = path.join(import.meta.dirname, '..', '..', 'logg', 'verksted.js');
+// VERKSTED_LOGG_FIL gir en egen fil per kjøring, så flere PR-er kan gjennomgås samtidig
+// (demo/server.mjs bruker logg/verksted-<pr>.js). Uten den: logg/verksted.js som før.
+const FIL = process.env.VERKSTED_LOGG_FIL
+  ? path.resolve(process.env.VERKSTED_LOGG_FIL)
+  : path.join(import.meta.dirname, '..', '..', 'logg', 'verksted.js');
 
 let n = 0;
 let start = Date.now();
