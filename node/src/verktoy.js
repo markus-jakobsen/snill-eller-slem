@@ -201,7 +201,7 @@ function trygSti(fil) {
   if (!s || s.includes('\0') || path.isAbsolute(s) || /^[a-zA-Z]:/.test(s)) throw ikkeFunnet();
   const innenfor = (p, rot) => {
     const rel = path.relative(rot, p);
-    return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) &&!path.isAbsolute(rel);
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
   };
   const sti = path.resolve(REPO, s);
   if (!innenfor(sti, REPO)) throw ikkeFunnet();
@@ -227,8 +227,18 @@ export const finnBruk = {
       required: ['navn'],
     },
   },
-  // TODO: Gå gjennom alle filene under data/repo/ (også undermapper) og returner
-  // hver linje som inneholder navn, som { fil, linje, tekst }, der fil er stien
-  // relativt til data/repo/. Ingen treff er et svar, ikke en feil.
-  kjør: null,
+  // Vanlig tekstsøk (skiller store og små bokstaver). Linjenumrene gjelder filen
+  // før endringen, som i les_fil. Ingen treff er et svar, ikke en feil.
+  kjør: async ({ navn } = {}) => {
+    const s = String(navn ?? '').trim();
+    if (!s) throw new Error('Oppgi et navn å søke etter, f.eks. validerOnske.');
+    const treff = [];
+    for (const fil of repoFiler()) {
+      const linjer = fs.readFileSync(path.join(REPO, fil), 'utf8').split(/\r?\n/);
+      linjer.forEach((tekst, i) => {
+        if (tekst.includes(s)) treff.push({ fil, linje: i + 1, tekst: tekst.trim() });
+      });
+    }
+    return treff;
+  },
 };
