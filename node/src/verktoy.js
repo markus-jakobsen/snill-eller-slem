@@ -158,6 +158,24 @@ export const lesRetningslinjer = {
   },
 };
 
+// Alle filene under data/repo/ (også undermapper), som stier relativt til data/repo/
+// med / som skilletegn, sortert.
+function repoFiler(mappe = '') {
+  return fs
+    .readdirSync(path.join(REPO, mappe), { withFileTypes: true })
+    .flatMap((e) => {
+      const rel = mappe ? `${mappe}/${e.name}` : e.name;
+      return e.isDirectory() ? repoFiler(rel) : [rel];
+    })
+    .sort();
+}
+
+// Samme form som les_diff: «  12 | kode».
+function medLinjenummer(tekst) {
+  const linjer = tekst.replace(/\n$/, '').split('\n');
+  return linjer.map((l, i) => `${String(i + 1).padStart(4)} |${l ? ` ${l}` : ''}`).join('\n');
+}
+
 export const lesFil = {
   definisjon: {
     name: 'les_fil',
@@ -171,11 +189,29 @@ export const lesFil = {
       required: ['fil'],
     },
   },
-  // TODO: Les filen fra data/repo/ (REPO over) og returner den med linjenummer
-  // foran hver linje, på samme form som les_diff («  12 | kode»). Stien kommer
-  // fra modellen, så sørg for at den ikke kan peke ut av data/repo/ (../ eller
-  // absolutt sti). Finnes ikke filen, kast en Error som lister filene som finnes.
-  kjør: null,
+  kjør: async ({ fil } = {}) => {
+    const filer = repoFiler();
+    const onsket = String(fil ?? '').trim();
+    const finnes = () => `Filer i prosjektet: ${filer.join(', ')}`;
+    if (!onsket) throw new Error(`Oppgi hvilken fil du vil lese. ${finnes()}`);
+    // Stien kommer fra modellen. Løs den opp og sjekk at den havner inni REPO,
+    // så verken ../ eller en absolutt sti slipper ut av data/repo/.
+    const rotSti = fs.realpathSync(REPO);
+    const sti = path.resolve(rotSti, onsket);
+    const relativ = path.relative(rotSti, sti);
+    if (relativ.startsWith('..') || path.isAbsolute(relativ)) {
+      throw new Error(`Stien «${fil}» ligger utenfor kodeprosjektet. ${finnes()}`);
+    }
+    // Normaliserer til / så navnet kan sammenlignes med listen over filer.
+    const navn = relativ.split(path.sep).join('/');
+    if (!filer.includes(navn)) throw new Error(`Fant ikke filen «${fil}». ${finnes()}`);
+    // Følger symbolske lenker og sjekker på nytt at målet fortsatt er inni REPO.
+    const ekte = path.relative(rotSti, fs.realpathSync(sti));
+    if (ekte.startsWith('..') || path.isAbsolute(ekte)) {
+      throw new Error(`Stien «${fil}» ligger utenfor kodeprosjektet. ${finnes()}`);
+    }
+    return medLinjenummer(fs.readFileSync(sti, 'utf8'));
+  },
 };
 
 export const finnBruk = {
@@ -190,8 +226,17 @@ export const finnBruk = {
       required: ['navn'],
     },
   },
-  // TODO: Gå gjennom alle filene under data/repo/ (også undermapper) og returner
-  // hver linje som inneholder navn, som { fil, linje, tekst }, der fil er stien
-  // relativt til data/repo/. Ingen treff er et svar, ikke en feil.
-  kjør: null,
+  kjør: async ({ navn } = {}) => {
+    const sok = String(navn ?? '');
+    if (!sok.trim()) throw new Error('Oppgi navnet du vil søke etter.');
+    const treff = [];
+    for (const fil of repoFiler()) {
+      fs.readFileSync(path.join(REPO, fil), 'utf8')
+        .split('\n')
+        .forEach((tekst, i) => {
+          if (tekst.includes(sok)) treff.push({ fil, linje: i + 1, tekst });
+        });
+    }
+    return treff; // Ingen treff er et svar (tom liste), ikke en feil.
+  },
 };
