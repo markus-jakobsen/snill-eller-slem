@@ -10,9 +10,13 @@ const REPO = path.join(DATA, 'repo');
 const lesTekst = (...deler) => fs.readFileSync(path.join(DATA, ...deler), 'utf8');
 
 // Hver pull request ligger i data/pr/<nummer>/. Nummeret må alltid oppgis.
+// Målingen kan legge til en mappe med egne varianter (EKSTRA_PR_MAPPE), så vi
+// kan prøve verkstedet på PR-er det ikke er finjustert mot, uten å røre data/.
+const prMapper = () => [path.join(DATA, 'pr'), process.env.EKSTRA_PR_MAPPE].filter((m) => m && fs.existsSync(m));
+const prTekst = (nr, fil) => fs.readFileSync(path.join(prMapper().find((m) => fs.existsSync(path.join(m, nr))), nr, fil), 'utf8');
+
 function finnPr(pr) {
-  const alle = fs
-    .readdirSync(path.join(DATA, 'pr'))
+  const alle = [...new Set(prMapper().flatMap((m) => fs.readdirSync(m)))]
     .filter((n) => /^\d+$/.test(n))
     .sort((a, b) => Number(a) - Number(b));
   const pullRequestene = alle.map((n) => `#${n}`).join(', ');
@@ -30,7 +34,7 @@ function finnPr(pr) {
 //   -     | const x = ...     fjernet, finnes ikke etter endringen
 //      17 | ...               uendret
 function lesDiffen(nr) {
-  let tekst = lesTekst('pr', nr, 'endring.diff');
+  let tekst = prTekst(nr, 'endring.diff');
   if (tekst.endsWith('\n')) tekst = tekst.slice(0, -1);
   const filer = [];
   let fil = null;
@@ -101,7 +105,7 @@ export const lesPr = {
     },
   },
   kjør: async ({ pr } = {}) => ({
-    beskrivelse: lesTekst('pr', finnPr(pr), 'beskrivelse.md'),
+    beskrivelse: prTekst(finnPr(pr), 'beskrivelse.md'),
     filer: lesDiffen(finnPr(pr)).map(({ fil, status, lagt_til, fjernet }) => ({ fil, status, lagt_til, fjernet })),
   }),
 };

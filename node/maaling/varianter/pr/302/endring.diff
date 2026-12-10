@@ -1,0 +1,59 @@
+diff --git a/src/ruter/onsker.js b/src/ruter/onsker.js
+index 09c8e76..5b1fbe1 100644
+--- a/src/ruter/onsker.js
++++ b/src/ruter/onsker.js
+@@ -5,7 +5,7 @@ import { hentAlle, hentEn, utfor } from '../db.js';
+ import { sjekkEier } from '../tilgang.js';
+ import { lagFeil, validerId, validerOnske } from '../validering.js';
+ 
+-// Et barn kan ha maks 10 ønsker. Verkstedet rekker ikke mer på én jul.
++// Ei liste kan ha maks 10 ønsker. Verkstedet rekker ikke mer på én jul.
+ const MAKS_ONSKER = 10;
+ 
+ export const onskeRuter = Router();
+@@ -18,6 +18,14 @@ function hentListe(bruker, listeId) {
+   return liste;
+ }
+ 
++// Henter ønsket og sjekker at den som spør, eier listen det ligger på. Kaster 404 eller 403.
++function hentOnske(bruker, onskeId) {
++  const onske = hentEn('SELECT * FROM onsker WHERE id = ?', [validerId(onskeId)]);
++  if (!onske) throw lagFeil(404, 'Fant ikke ønsket');
++  hentListe(bruker, onske.liste_id);
++  return onske;
++}
++
+ // Rekkefølgene klienten kan velge mellom. Verdien går rett inn i ORDER BY,
+ // så den må komme herfra og aldri fra klienten.
+ const SORTERING = {
+@@ -66,9 +74,7 @@ onskeRuter.patch('/:onskeId/levert', (req, res, next) => {
+ 
+ onskeRuter.delete('/:onskeId', (req, res, next) => {
+   try {
+-    const onske = hentEn('SELECT * FROM onsker WHERE id = ?', [validerId(req.params.onskeId)]);
+-    if (!onske) throw lagFeil(404, 'Fant ikke ønsket');
+-    hentListe(req.bruker, onske.liste_id);
++    const onske = hentOnske(req.bruker, req.params.onskeId);
+     utfor('DELETE FROM onsker WHERE id = ?', [onske.id]);
+     res.status(204).end();
+   } catch (e) {
+diff --git a/test/onsker.test.js b/test/onsker.test.js
+index 66b6823..838929e 100644
+--- a/test/onsker.test.js
++++ b/test/onsker.test.js
+@@ -52,3 +52,15 @@ test('uten innlogging gir 401', async () => {
+   const svar = await kall('GET', '/onsker/lister/1');
+   assert.equal(svar.status, 401);
+ });
++
++test('foresatt kan slette et ønske', async () => {
++  const nytt = await kall('POST', '/onsker/lister/1', FORESATT, { tittel: 'Lue', prioritet: 2 });
++  const { id } = await nytt.json();
++  const svar = await kall('DELETE', `/onsker/${id}`, FORESATT);
++  assert.equal(svar.status, 204);
++});
++
++test('å slette et ønske som ikke finnes gir 404', async () => {
++  const svar = await kall('DELETE', '/onsker/9999', FORESATT);
++  assert.equal(svar.status, 404);
++});

@@ -1,0 +1,21 @@
+diff --git a/src/ruter/onsker.js b/src/ruter/onsker.js
+index 09c8e76..fa945c3 100644
+--- a/src/ruter/onsker.js
++++ b/src/ruter/onsker.js
+@@ -75,3 +75,16 @@ onskeRuter.delete('/:onskeId', (req, res, next) => {
+     next(e);
+   }
+ });
++
++// Verksmesteren kan merke mange ønsker som levert på én gang, for eksempel en hel pakkeliste.
++onskeRuter.patch('/levert', (req, res) => {
++  try {
++    if (req.bruker.rolle !== 'verksmester') throw lagFeil(403, 'Bare verksmesteren kan merke ønsker som levert');
++    const ider = req.body?.ider;
++    if (!Array.isArray(ider) || ider.length === 0) throw lagFeil(400, 'Send en liste med id-er');
++    const { changes } = utfor(`UPDATE onsker SET levert = 1 WHERE id IN (${ider.join(',')})`);
++    res.json({ merket: changes });
++  } catch (e) {
++    res.status(e.status ?? 500).json({ feil: e.message });
++  }
++});

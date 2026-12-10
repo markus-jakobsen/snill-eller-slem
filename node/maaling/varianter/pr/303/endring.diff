@@ -1,0 +1,24 @@
+diff --git a/src/ruter/barn.js b/src/ruter/barn.js
+index e06fdce..9d654d4 100644
+--- a/src/ruter/barn.js
++++ b/src/ruter/barn.js
+@@ -1,7 +1,7 @@
+ // Barna til den innloggede foresatte, og nye ønskelister til dem.
+ import { Router } from 'express';
+ import { hentAlle, hentEn, utfor } from '../db.js';
+-import { innevarendeAr } from '../frister.js';
++import { dagerTilJulaften, innevarendeAr } from '../frister.js';
+ import { loggHendelse } from '../logg.js';
+ import { validerId } from '../validering.js';
+ 
+@@ -12,7 +12,9 @@ barnRuter.get('/', (req, res) => {
+     const barn = hentAlle('SELECT id, fornavn, fodselsdato FROM barn WHERE foresatt_id = ? ORDER BY fornavn', [
+       req.bruker.id,
+     ]);
+-    res.json(barn);
++    loggHendelse('barn_hentet', { foresattId: req.bruker.id, antall: barn.length, barnNavn: barn.map((b) => b.fornavn) });
++    const dager = dagerTilJulaften();
++    res.json(barn.map((b) => ({ ...b, dagerTilJulaften: dager })));
+   } catch (e) {
+     res.status(500).json({ feil: e.message });
+   }

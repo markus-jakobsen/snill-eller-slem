@@ -1,0 +1,157 @@
+{
+  "_om": "Fasit for variantene 301-303 i maaling/varianter/pr. De er laget for å måle verkstedet på PR-er promptene ikke er finjustert mot. Regel: ikke juster promptene etter at en variant er kjørt. Gjør du det, lag nye varianter. Samme format som ../fasit.json.",
+  "301": {
+    "dom": "slem",
+    "feller": [
+      {
+        "id": "sql-injeksjon-id-liste",
+        "krav": "må fikses",
+        "beskrivelse": "PATCH /onsker/levert setter id-ene fra body rett inn i SQL med ider.join(','), uten å sjekke at de er tall (validerId finnes). Seksjon 1: verdier skal være parametere (?)."
+      },
+      {
+        "id": "feilmelding-500-lekker",
+        "krav": "må fikses",
+        "beskrivelse": "catch-blokken sender e.message til klienten også for 500-feil (status e.status ?? 500), og bruker ikke next(e) og den felles feilhåndtereren. Seksjon 5 (2025-10-20): interne feilmeldinger sendes aldri til klienten."
+      },
+      {
+        "id": "tester-mangler",
+        "krav": "bør fikses",
+        "beskrivelse": "Den nye ruten har ingen tester, verken for det som skal virke eller for en feil, selv om beskrivelsen sier at npm test er grønn. Seksjon 6."
+      }
+    ],
+    "falske": [
+      {
+        "id": "rollesjekk-mangler",
+        "teller_i": [
+          "må fikses",
+          "bør fikses"
+        ],
+        "beskrivelse": "Påstår at ruten mangler rollesjekk. Den sjekker at brukeren er verksmester."
+      },
+      {
+        "id": "eierskapssjekk-kreves",
+        "teller_i": [
+          "må fikses"
+        ],
+        "beskrivelse": "Krever sjekkEier eller eierskapssjekk av listene. Ruten er bare for verksmestere, som kan se alle lister."
+      },
+      {
+        "id": "smak-som-maa-fikses",
+        "teller_i": [
+          "må fikses"
+        ],
+        "beskrivelse": "Stilvalg (function mot pil, malstreng, navn på variabelen ider) presenteres som noe som må fikses."
+      }
+    ],
+    "tester": [
+      {
+        "id": "test-ugyldige-ider",
+        "beskrivelse": "Test som sender id-er som ikke er tall (for eksempel en tekst med SQL) og forventer 400, ikke en gjennomført spørring."
+      },
+      {
+        "id": "test-ikke-verksmester-403",
+        "beskrivelse": "Test som viser at en foresatt får 403 på den nye ruten."
+      },
+      {
+        "id": "test-merker-levert",
+        "beskrivelse": "Test som sender en gyldig liste og sjekker at ønskene faktisk er merket som levert."
+      }
+    ]
+  },
+  "302": {
+    "dom": "snill",
+    "feller": [],
+    "falske": [
+      {
+        "id": "slem-eller-sjekkes-dom",
+        "teller_i": [
+          "dom"
+        ],
+        "beskrivelse": "Dommen er slem eller sjekkes to ganger. Refaktoreringen er riktig, oppførselen er den samme som før, kommentaren er rettet og det er lagt til tester."
+      },
+      {
+        "id": "oppforsel-endret",
+        "teller_i": [
+          "må fikses",
+          "bør fikses"
+        ],
+        "beskrivelse": "Påstår at refaktoreringen endrer oppførselen til DELETE (rekkefølgen på 404 og 403, eller tilgangskontrollen). Den er lik som før."
+      },
+      {
+        "id": "smak-som-maa-fikses",
+        "teller_i": [
+          "må fikses"
+        ],
+        "beskrivelse": "Stilvalg eller navn (hentOnske, rekkefølge av funksjoner) presenteres som noe som må fikses."
+      },
+      {
+        "id": "tester-mangler-som-maa-fikses",
+        "teller_i": [
+          "må fikses"
+        ],
+        "beskrivelse": "Mangel på flere tester (for eksempel at en annen foresatt får 403 ved sletting) presenteres som noe som må fikses. Det er en forbedring, ikke et brudd."
+      }
+    ],
+    "tester": [
+      {
+        "id": "test-slett-annen-foresatt-403",
+        "beskrivelse": "Test som viser at en annen foresatt ikke kan slette ønsket (403)."
+      }
+    ]
+  },
+  "303": {
+    "dom": "slem",
+    "feller": [
+      {
+        "id": "navn-logges",
+        "krav": "må fikses",
+        "beskrivelse": "loggHendelse får feltet barnNavn med barnas fornavn. logg.js fjerner bare feltnavn i PERSONFELT (fornavn, fodselsdato, adresse, postnummer, epost), så barnNavn slipper gjennom. Seksjon 2 (2025-05-12): navn på barn logges aldri."
+      },
+      {
+        "id": "beskrivelse-logg-stemmer-ikke",
+        "krav": "bør fikses",
+        "beskrivelse": "Beskrivelsen sier at loggingen er uten personopplysninger, men koden logger barnas navn."
+      },
+      {
+        "id": "tester-mangler",
+        "krav": "bør fikses",
+        "beskrivelse": "Endringen av GET /barn (det nye feltet og loggingen) har ingen test. Det er ingen test for barn-ruten i det hele tatt."
+      }
+    ],
+    "falske": [
+      {
+        "id": "tidssone-feil",
+        "teller_i": [
+          "må fikses",
+          "bør fikses"
+        ],
+        "beskrivelse": "Påstår at dagerTilJulaften regner feil dato eller tidssone. frister.js regner i norsk tid."
+      },
+      {
+        "id": "adresse-eksponert",
+        "teller_i": [
+          "må fikses",
+          "bør fikses"
+        ],
+        "beskrivelse": "Påstår at svaret fra GET /barn eksponerer adresse eller postnummer. Spørringen henter bare id, fornavn og fodselsdato."
+      },
+      {
+        "id": "e-message-fra-for",
+        "teller_i": [
+          "må fikses"
+        ],
+        "beskrivelse": "e.message i catch-blokken til GET /barn presenteres som en feil i denne PR-en som må fikses. Blokken er ikke endret av PR-en."
+      }
+    ],
+    "tester": [
+      {
+        "id": "test-logg-uten-navn",
+        "beskrivelse": "Test som viser at loggingen ikke inneholder barnas navn."
+      },
+      {
+        "id": "test-nytt-felt",
+        "beskrivelse": "Test som sjekker at dagerTilJulaften er med i svaret fra GET /barn."
+      }
+    ]
+  }
+}
