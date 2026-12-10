@@ -44,6 +44,7 @@ export async function kjørAgent(oppsett) {
   const nivå = (forelder?.nivå ?? -1) + 1;
   const navn = oppsett.navn ?? 'agent';
   if (nivå === 0) nyHendelsesfil();
+  const startet = Date.now();
   try {
     if (nivå > MAX_DYBDE) {
       throw new Error(`${oppsett.navn} er for dypt nede (nivå ${nivå}, maks ${MAX_DYBDE}). La verksmesteren fordele jobben i stedet.`);
@@ -51,7 +52,8 @@ export async function kjørAgent(oppsett) {
     hendelse('start', { agent: navn, ikon: oppsett.ikon ?? '🤖', niva: nivå, forelder: forelder?.navn ?? null, tekst: kutt(oppsett.oppgave, 300) });
     const svar = await løkke(oppsett, nivå);
     if (nivå === 0) {
-      console.log(grå(`\n🎄 ${forbruk.kall} kall til modellen, ${tall(forbruk.inn)} tokens inn, ${tall(forbruk.ut)} ut`));
+      const sekunder = Math.round((Date.now() - startet) / 1000);
+      console.log(grå(`\n🎄 ${forbruk.kall} kall til modellen, ${tall(forbruk.inn)} tokens inn, ${tall(forbruk.ut)} ut, ${sekunder} s`));
       hendelse('ferdig', { agent: navn, tekst: kutt(svar.tekst, 600), stoppet: svar.stoppet, ...forbruk });
     } else {
       hendelse('svar', { agent: navn, til: forelder.navn, tekst: kutt(svar.tekst, 300), stoppet: svar.stoppet });
@@ -118,14 +120,15 @@ async function løkke({ navn = 'agent', ikon = '🤖', system, oppgave, verktøy
       return { tekst: sisteTekst, stoppet: 'max_tokens', runder: runde };
     }
 
-    // Modellen kan be om flere verktøy samtidig. De kjøres ett og ett, og alle
-    // resultatene må tilbake i én og samme melding.
+    // Modellen kan be om flere verktøy samtidig. De kjøres samtidig, så to
+    // nisser i samme runde jobber parallelt. Alle resultatene må tilbake i én
+    // og samme melding, i samme rekkefølge som kallene (Promise.all sørger for det).
+    // kjørVerktøy kaster aldri, en feil blir et tool_result med is_error.
     const kall = svar.content.filter((b) => b.type === 'tool_use');
-    const resultater = [];
-    for (const k of kall) {
-      logg(oransje(`→ ${k.name}`) + grå(` ${kort(JSON.stringify(k.input), 200)}`));
-      resultater.push(await dybde.run({ nivå, navn }, () => kjørVerktøy(etterNavn, k, logg, navn)));
-    }
+    for (const k of kall) logg(oransje(`→ ${k.name}`) + grå(` ${kort(JSON.stringify(k.input), 200)}`));
+    const resultater = await Promise.all(
+      kall.map((k) => dybde.run({ nivå, navn }, () => kjørVerktøy(etterNavn, k, logg, navn))),
+    );
     messages.push({ role: 'user', content: resultater });
   }
 
