@@ -138,3 +138,59 @@ export async function postAnmeldelse({ repo, ghPr, plan }) {
     body: JSON.stringify({ commit_id: pr.head.sha, body: plan.body, event: 'COMMENT', comments: plan.kommentarer }),
   });
 }
+
+// ── Commit-kommentarer (når repoet ikke har pull requests) ──
+// En kommentar på commit-en i grenen. Den ligger på samme fil og linje som en
+// PR-kommentar ville gjort. GitHub vil ha «position»: antall linjer ned fra første
+// @@-linje i filens diff, der linjen like under @@ er 1.
+
+const MERKE = '<!-- slem-verksted -->';
+
+export function posisjoner(patch) {
+  const kart = new Map(); // linje i filen etter endringen → position
+  let ny = 0;
+  let pos = -1;
+  for (const l of patch.split('\n')) {
+    const hode = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
+    if (hode) {
+      ny = Number(hode[1]);
+      pos += 1;
+      continue;
+    }
+    if (pos < 0) continue;
+    pos += 1;
+    if (l.startsWith('+') || l.startsWith(' ')) kart.set(ny++, pos);
+  }
+  return kart;
+}
+
+export async function hentCommit(repo, gren) {
+  return gh(`/repos/${repo}/commits/${encodeURIComponent(gren)}`);
+}
+
+// Deler planen i det som kan festes til en linje i commit-ens diff, og resten.
+export function festTilCommit(plan, commit) {
+  const filer = new Map((commit.files ?? []).map((f) => [f.filename, f.patch ? posisjoner(f.patch) : new Map()]));
+  const poster = [];
+  const ikkeFestet = [];
+  for (const k of plan.kommentarer) {
+    const position = filer.get(k.path)?.get(k.line);
+    if (position) poster.push({ ...k, position });
+    else ikkeFestet.push(k);
+  }
+  return { poster, ikkeFestet };
+}
+
+export async function postCommitKommentarer({ repo, commit, plan }) {
+  const eksisterende = await gh(`/repos/${repo}/commits/${commit.sha}/comments?per_page=100`);
+  if (eksisterende.some((k) => k.body.includes(MERKE))) {
+    throw new Error(`Commit ${commit.sha.slice(0, 7)} har allerede kommentarer fra verkstedet. Slett dem på GitHub først, så ikke de dobles.`);
+  }
+  const { poster, ikkeFestet } = festTilCommit(plan, commit);
+  const ekstra = ikkeFestet.length ? `\n\n**Kommentarer som ikke kunne festes til en linje:**\n${ikkeFestet.map((k) => `- \`${k.path}:${k.line}\`: ${k.body.split('\n')[0]}`).join('\n')}` : '';
+  const post = (body, ekstraFelt = {}) =>
+    gh(`/repos/${repo}/commits/${commit.sha}/comments`, { method: 'POST', body: JSON.stringify({ body: `${MERKE}\n${body}`, ...ekstraFelt }) });
+  const sammendrag = await post(plan.body + ekstra);
+  for (const k of poster) await post(k.body, { path: k.path, position: k.position });
+  return { url: sammendrag.html_url, linjekommentarer: poster.length, ikkeFestet: ikkeFestet.length };
+}

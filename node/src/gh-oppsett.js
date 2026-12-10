@@ -48,6 +48,8 @@ const gh = async (sti, init = {}) => {
 
 // Generisk forfatter, så ikke noens navn eller e-post havner i historikken.
 const IDENTITET = ['-c', 'user.name=slem-verksted', '-c', 'user.email=slem-verksted@users.noreply.github.com'];
+// Tom credential.helper: ellers svarer macOS-nøkkelringen med en lagret innlogging før tokenet blir brukt.
+const BARE_TOKEN = ['-c', 'credential.helper='];
 
 // Sikkerhet: ikke skriv til et repo som allerede har innhold.
 const grener = await gh(`/repos/${repo}/branches?per_page=100`);
@@ -60,7 +62,7 @@ const kopi = path.join(arbeid, 'repo');
 const askpass = path.join(arbeid, 'askpass.sh');
 fs.writeFileSync(askpass, '#!/bin/sh\ncase "$1" in *Username*) echo x-access-token;; *) echo "$GH_TOKEN";; esac\n', { mode: 0o755 });
 const gitI = (cwd, ...args) =>
-  execFileSync('git', [...IDENTITET, ...args], {
+  execFileSync('git', [...IDENTITET, ...BARE_TOKEN, ...args], {
     cwd,
     encoding: 'utf8',
     env: { ...process.env, GIT_ASKPASS: askpass, GH_TOKEN: token, GIT_TERMINAL_PROMPT: '0' },
