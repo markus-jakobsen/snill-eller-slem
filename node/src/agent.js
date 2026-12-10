@@ -43,7 +43,8 @@ export async function kjørAgent(oppsett) {
   const forelder = dybde.getStore();
   const nivå = (forelder?.nivå ?? -1) + 1;
   const navn = oppsett.navn ?? 'agent';
-  if (nivå === 0) nyHendelsesfil();
+  // fortsettLogg: en andre runde skal legges til i hendelsesfilen, ikke viske ut den første.
+  if (nivå === 0 && !oppsett.fortsettLogg) nyHendelsesfil();
   const startet = Date.now();
   try {
     if (nivå > MAX_DYBDE) {

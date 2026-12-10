@@ -7,12 +7,15 @@ import path from 'node:path';
 const DATA = path.join(import.meta.dirname, '..', '..', 'data');
 // Kodeprosjektet slik det var før pull requesten. les_fil og finn_bruk leser herfra.
 const REPO = path.join(DATA, 'repo');
-const lesTekst = (...deler) => fs.readFileSync(path.join(DATA, ...deler), 'utf8');
+// git på Windows sjekker ut data/ med CRLF. Alt leses med \n, ellers får
+// filnavnene i diffen en \r på slutten og les_diff finner ikke filen.
+const lesRå = (sti) => fs.readFileSync(sti, 'utf8').replace(/\r\n/g, '\n');
+const lesTekst = (...deler) => lesRå(path.join(DATA, ...deler));
 
 // Hver pull request ligger i data/pr/<nummer>/. Uten nummer gjelder det #212.
 const STANDARD_PR = '212';
 
-function finnPr(pr) {
+export function finnPr(pr) {
   if (pr === undefined || pr === null || pr === '') return STANDARD_PR;
   const alle = fs
     .readdirSync(path.join(DATA, 'pr'))
@@ -28,7 +31,7 @@ function finnPr(pr) {
 //   +  16 | const d = ...     lagt til, linje 16 etter endringen
 //   -     | const x = ...     fjernet, finnes ikke etter endringen
 //      17 | ...               uendret
-function lesDiffen(nr) {
+export function lesDiffen(nr) {
   let tekst = lesTekst('pr', nr, 'endring.diff');
   if (tekst.endsWith('\n')) tekst = tekst.slice(0, -1);
   const filer = [];
@@ -98,10 +101,13 @@ export const lesPr = {
       },
     },
   },
-  kjør: async ({ pr } = {}) => ({
-    beskrivelse: lesTekst('pr', finnPr(pr), 'beskrivelse.md'),
-    filer: lesDiffen(finnPr(pr)).map(({ fil, status, lagt_til, fjernet }) => ({ fil, status, lagt_til, fjernet })),
-  }),
+  kjør: async ({ pr } = {}) => {
+    const nr = finnPr(pr);
+    return {
+      beskrivelse: lesTekst('pr', nr, 'beskrivelse.md'),
+      filer: lesDiffen(nr).map(({ fil, status, lagt_til, fjernet }) => ({ fil, status, lagt_til, fjernet })),
+    };
+  },
 };
 
 export const lesDiff = {
@@ -173,10 +179,10 @@ export const lesFil = {
   },
   kjør: async ({ fil } = {}) => {
     const sti = trygSti(fil);
-    let tekst = fs.readFileSync(sti, 'utf8');
+    let tekst = lesRå(sti);
     if (tekst.endsWith('\n')) tekst = tekst.slice(0, -1);
     return tekst
-      .split(/\r?\n/)
+      .split('\n')
       .map((linje, i) => `${String(i + 1).padStart(4)} |${linje ? ` ${linje}` : ''}`)
       .join('\n');
   },
@@ -197,7 +203,7 @@ function repoFiler() {
 function trygSti(fil) {
   const s = String(fil ?? '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
   const ikkeFunnet = () =>
-    new Error(`Fant ikke filen «${fil}» i kodeprosjektet. Filene som finnes: ${repoFiler().join(', ')}`);
+    new Error(`Fant ikke filen «${fil ?? ''}» i kodeprosjektet. Filene som finnes: ${repoFiler().join(', ')}`);
   if (!s || s.includes('\0') || path.isAbsolute(s) || /^[a-zA-Z]:/.test(s)) throw ikkeFunnet();
   const innenfor = (p, rot) => {
     const rel = path.relative(rot, p);
@@ -234,7 +240,7 @@ export const finnBruk = {
     if (!s) throw new Error('Oppgi et navn å søke etter, f.eks. validerOnske.');
     const treff = [];
     for (const fil of repoFiler()) {
-      const linjer = fs.readFileSync(path.join(REPO, fil), 'utf8').split(/\r?\n/);
+      const linjer = lesRå(path.join(REPO, fil)).split('\n');
       linjer.forEach((tekst, i) => {
         if (tekst.includes(s)) treff.push({ fil, linje: i + 1, tekst: tekst.trim() });
       });
