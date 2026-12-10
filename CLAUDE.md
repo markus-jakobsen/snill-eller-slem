@@ -37,7 +37,7 @@ The levels are cumulative; we aim for all of them.
 
 1. **Grunnmuren** — input is the 3 PRs (description + diff), pre-change code, and guidelines. Two specialists, **sikkerhetsnissen** and **lesbarhetsnissen**, with `les_diff`, `les_fil`, `les_retningslinjer`; each looks only at its own concern and reports findings with file and line. **Verksmesteren** merges them into one review with a verdict: **snill** (approved), **slem** (must fix) or **sjekkes to ganger** (uncertain, needs a human).
 2. **Verkstedet** — verksmesteren de-duplicates findings and resolves disagreements between specialists *with reasoning*; separates **guideline violations** (cite section + date) from **taste/preference**; says when it is unsure. A **kontrollnisse** checks the review against the diff and sends back claims without support.
-3. **Mesterverkstedet** — specialists run **concurrently**; a **testnisse** proposes tests for what changed (using `finn_bruk` to see where names are used); the review is posted as **real PR comments via the GitHub API**; and we **measure quality**: how many of the planted traps in each diff were found, and how many false alarms.
+3. **Mesterverkstedet** — specialists run **concurrently**; a **testnisse** proposes tests for what changed (using `finn_bruk` to see where names are used); and the review is posted as **real PR comments via the GitHub API**. (Measuring quality against an answer key is out of scope: it isn't part of the result.)
 
 Value pitch: faster, more consistent code review; seniors stop writing the same comment for the tenth time.
 
