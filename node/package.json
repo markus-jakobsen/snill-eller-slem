@@ -5,7 +5,9 @@
   "scripts": {
     "start": "node src/index.js",
     "sjekk": "node src/sjekk.js",
-    "maal": "node maaling/maal.js"
+    "maal": "node maaling/maal.js",
+    "gh": "node src/gh.js",
+    "gh-oppsett": "node src/gh-oppsett.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.1.0"

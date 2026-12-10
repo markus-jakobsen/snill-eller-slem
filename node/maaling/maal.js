@@ -21,6 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { forbruk, hentKlient, kjørAgent, MODELL } from '../src/agent.js';
+import { diffLinjer } from '../src/github.js';
 import { verksmester } from '../src/verksted.js';
 import { lesFil } from '../src/verktoy.js';
 
@@ -112,30 +113,6 @@ async function døm(pr, anmeldelse) {
 // Her telles hvor mange fil:linje i anmeldelsen som treffer en linje i diffen
 // (riktig nummerering), som bare finnes i den gamle filen (kan være gammelt
 // nummer), eller som ikke finnes. Ingen modell er med.
-
-function diffLinjer(pr) {
-  const filer = new Map();
-  let fil = null;
-  let ny = 0;
-  let iHunk = false;
-  const mappe = [path.join(DATA, 'pr'), process.env.EKSTRA_PR_MAPPE].find((m) => fs.existsSync(path.join(m, pr)));
-  for (const l of fs.readFileSync(path.join(mappe, pr, 'endring.diff'), 'utf8').split('\n')) {
-    if (l.startsWith('diff --git ')) {
-      fil = l.slice(l.lastIndexOf(' b/') + 3);
-      filer.set(fil, new Set());
-      iHunk = false;
-      continue;
-    }
-    const hode = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
-    if (hode) {
-      ny = Number(hode[1]);
-      iHunk = true;
-      continue;
-    }
-    if (fil && iHunk && (l.startsWith('+') || l.startsWith(' '))) filer.get(fil).add(ny++);
-  }
-  return filer;
-}
 
 function repoFiler() {
   const rot = path.join(DATA, 'repo');
