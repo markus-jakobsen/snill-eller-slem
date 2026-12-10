@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "sjekk": "node src/sjekk.js"
+    "sjekk": "node src/sjekk.js",
+    "maal": "node maaling/maal.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.1.0"

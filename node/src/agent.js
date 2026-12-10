@@ -118,14 +118,16 @@ async function løkke({ navn = 'agent', ikon = '🤖', system, oppgave, verktøy
       return { tekst: sisteTekst, stoppet: 'max_tokens', runder: runde };
     }
 
-    // Modellen kan be om flere verktøy samtidig. De kjøres ett og ett, og alle
-    // resultatene må tilbake i én og samme melding.
+    // Modellen kan be om flere verktøy samtidig. De kjøres samtidig, så to
+    // nisser jobber parallelt. Promise.all gir resultatene i samme rekkefølge som
+    // kallene, og alle må tilbake i én og samme melding.
     const kall = svar.content.filter((b) => b.type === 'tool_use');
-    const resultater = [];
-    for (const k of kall) {
-      logg(oransje(`→ ${k.name}`) + grå(` ${kort(JSON.stringify(k.input), 200)}`));
-      resultater.push(await dybde.run({ nivå, navn }, () => kjørVerktøy(etterNavn, k, logg, navn)));
-    }
+    const resultater = await Promise.all(
+      kall.map((k) => {
+        logg(oransje(`→ ${k.name}`) + grå(` ${kort(JSON.stringify(k.input), 200)}`));
+        return dybde.run({ nivå, navn }, () => kjørVerktøy(etterNavn, k, logg, navn));
+      }),
+    );
     messages.push({ role: 'user', content: resultater });
   }
 

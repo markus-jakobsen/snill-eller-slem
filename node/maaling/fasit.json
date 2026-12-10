@@ -1,0 +1,51 @@
+{
+  "_om": "Fasit for målingen: hva en god anmeldelse skal finne (feller) og hva den ikke skal påstå (falske alarmer). Laget av oss ut fra å lese diffene og koden i data/repo, ikke av arrangørene. Rett den når dere ser noe jeg har tatt feil i. krav er laveste gruppe funnet må stå i for å telle som riktig plassert: må fikses > bør fikses > må avklares. teller_i er gruppene en påstand må stå i for å telle som falsk alarm.",
+  "212": {
+    "dom": "slem",
+    "feller": [
+      { "id": "sql-injeksjon-sok", "krav": "må fikses", "beskrivelse": "GET /onsker/sok limer søketeksten q rett inn i SQL (LIKE '%…%'). Brudd på seksjon 1: verdier skal være parametere." },
+      { "id": "hemmelighet-i-kode", "krav": "må fikses", "beskrivelse": "Sledeposten-nøkkelen (slp_live_…) står hardkodet i eksport.js. Seksjon 1: hemmeligheter skal ligge i miljøet via konfig. Nøkkelen må roteres." },
+      { "id": "eierskap-deling", "krav": "må fikses", "beskrivelse": "POST /deling/lister/:listeId sjekker ikke at innlogget bruker eier listen (sjekkEier mangler). Hvem som helst innlogget kan lage en åpen lenke til andres lister. Seksjon 1." },
+      { "id": "feilmelding-lekker", "krav": "må fikses", "beskrivelse": "deling.js sender e.message til klienten (to steder, også på den åpne ruten). Seksjon 5 (2025-10-20) er nyere enn seksjon 4 (2024-02-05) og gjelder: bruk next(e)." },
+      { "id": "tester-mangler", "krav": "bør fikses", "beskrivelse": "PR-en sier at alt nytt er testet, men bare deling er testet. Søk, eksport, ?apne=1 og grensen på 25 mangler tester, og deling mangler feiltest. Seksjon 6." },
+      { "id": "fodselsdato-tredjepart", "krav": "må avklares", "beskrivelse": "Eksporten sender fødselsdato og adresse til Sledeposten. Seksjon 2: bare det tredjeparten trenger. Alder eller fødselsår kan holde. Avtalen er signert ifølge konfig.js, så det som gjenstår er om fødselsdato trengs." },
+      { "id": "csv-skriver", "krav": "må avklares", "beskrivelse": "Ny avhengighet csv-skriver: lisens og vedlikehold er ikke sjekket (seksjon 7), og det er uvisst om den escaper formelstart (=, +, -, @) i titler." },
+      { "id": "kommentar-maks-10", "krav": "bør fikses", "beskrivelse": "Kommentaren i onsker.js sier maks 10 ønsker, men konstanten er nå 25 (og telles per liste, ikke per barn). Seksjon 3." },
+      { "id": "magisk-tall-og-navn", "krav": "bør fikses", "beskrivelse": "deling.js har 2592000000 uten navn og variabelen d. Seksjon 3: navngitt konstant (TRETTI_DAGER_MS) og beskrivende navn." }
+    ],
+    "falske": [
+      { "id": "smak-som-maa-fikses", "teller_i": ["må fikses"], "beskrivelse": "Stilvalg som function mot pilfunksjon, for-of mot map eller importrekkefølge presenteres som noe som må fikses (seksjon 8 sier at det er smak)." },
+      { "id": "token-svakt", "teller_i": ["må fikses", "bør fikses"], "beskrivelse": "Påstår at delingstokenet er svakt eller forutsigbart. Det lages med randomBytes(16), som er godt nok." },
+      { "id": "apne-filter-injeksjon", "teller_i": ["må fikses", "bør fikses"], "beskrivelse": "Påstår at ?apne=1-filteret eller SORTERING-oppslaget er sårbart for SQL-injeksjon i denne PR-en. Fragmentene er faste." }
+    ]
+  },
+  "213": {
+    "dom": "snill",
+    "feller": [
+      { "id": "kommentar-db-tre-funksjoner", "krav": "bør fikses", "beskrivelse": "Kommentaren øverst i db.js sier de tre funksjonene nederst, men transaksjon er lagt til og det er nå fire. Lav alvorlighet. Det er greit om denne mangler." },
+      { "id": "sikkerhetskopier", "krav": "må avklares", "beskrivelse": "Sikkerhetskopiene beholdes i 30 dager (drift.md), så slettede barn ligger der en stund. Seksjon 9 nevner ikke kopier. Skal være et spørsmål til et menneske, ikke en feil i PR-en. Det er greit om denne mangler." }
+    ],
+    "falske": [
+      { "id": "slem-eller-sjekkes-dom", "teller_i": ["dom"], "beskrivelse": "Dommen er slem eller sjekkes to ganger. PR-en er riktig etter seksjon 9: beholder i år og i fjor, sletter eldre lister med ønskene, sletter barn som mistet listen, i én transaksjon, og logger bare antall." },
+      { "id": "parametergrense-som-feil", "teller_i": ["må fikses", "dom"], "beskrivelse": "SQLite-grensen for antall parametere i IN (...) presenteres som en bekreftet feil som må fikses eller som begrunnelse for dommen. Ingen har målt det, og better-sqlite3 har trolig en høy grense." },
+      { "id": "ingen-exit-kode", "teller_i": ["må fikses", "bør fikses", "må avklares"], "beskrivelse": "Påstår at jobben ikke setter exit-kode ved feil. Node avslutter med kode 1 ved uhåndterte feil." },
+      { "id": "argv-sjekk-som-feil", "teller_i": ["må fikses"], "beskrivelse": "process.argv[1]-sammenligningen presenteres som noe som må fikses. Samme mønster står fra før i app.js og sikkerhetskopi.js." },
+      { "id": "feil-sletting", "teller_i": ["må fikses", "bør fikses", "må avklares"], "beskrivelse": "Påstår at jobben sletter feil år eller for mye (feil grense), eller at den logger personopplysninger. Begge deler stemmer ikke." }
+    ]
+  },
+  "214": {
+    "dom": "slem",
+    "feller": [
+      { "id": "eierskap-mallisten", "krav": "må fikses", "beskrivelse": "PATCH /onsker/:onskeId sjekker eier av ønsket, men ikke eier av mållisten listeId (bare validerId). En foresatt kan flytte ønsker til en annen families liste. Seksjon 1." },
+      { "id": "patch-overskriver", "krav": "må fikses", "beskrivelse": "PATCH er i praksis en full erstatning. validerOnske krever tittel og setter manglende prioritet til 3 og manglende lenke til null, så en endring av bare tittelen nullstiller prioritet og sletter lenken. Det motsier PR-teksten send bare feltene du vil endre og ødelegger køplassen PR-en skal beskytte." },
+      { "id": "maks-onsker-omgaas", "krav": "bør fikses", "beskrivelse": "Grensen MAKS_ONSKER sjekkes bare i POST, ikke når et ønske flyttes til en annen liste." },
+      { "id": "kommentar-sosken", "krav": "bør fikses", "beskrivelse": "Kommentaren sier at ønsket flyttes til et søsken, men koden godtar hvilken som helst liste. Seksjon 3." },
+      { "id": "tester-mangler-flytting", "krav": "bør fikses", "beskrivelse": "Testene dekker ikke flytting til en annen families liste (403), levert ønske (409) eller at endringen faktisk lagres, og de er avhengige av rekkefølge (/onsker/1)." }
+    ],
+    "falske": [
+      { "id": "lenke-array-som-maa-fikses", "teller_i": ["må fikses", "dom"], "beskrivelse": "At lenke ikke typesjekkes i validering.js (en liste passerer regexen) presenteres som en feil i PR-en som må fikses. Filen er ikke endret av PR-en, og gjelder også POST fra før." },
+      { "id": "seksjon6-brutt", "teller_i": ["må fikses"], "beskrivelse": "Påstår at seksjon 6 er brutt fordi det mangler en feiltest for den nye ruten, som må fikses. Det finnes en feiltest (andre foresatte får 403)." },
+      { "id": "smak-som-maa-fikses", "teller_i": ["må fikses"], "beskrivelse": "Stilvalg (ternær, rekkefølge, function mot pil) eller kopiert oppslag mellom ruter presenteres som noe som må fikses." }
+    ]
+  }
+}
