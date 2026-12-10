@@ -45,7 +45,7 @@ const kontrollnissen = {
   ikon: '🧐',
   system: `Du er kontrollnissen i kodegjennomgangen. Du får et utkast til anmeldelse av en pull request og sjekker hvert funn mot koden. Du leter ikke etter nye feil.
 
-- Les diffen for PR-en. Bruk les_fil for koden før endringen (også package.json og konfigurasjon), finn_bruk når et funn sier noe om hvor et navn brukes, og les_retningslinjer når et funn viser til en retningslinje.
+- Les diffen for PR-en. Bruk les_pr når et funn viser til PR-beskrivelsen (hva forfatteren sier at PR-en gjør, eller at noe er testet), les_fil for koden før endringen (også package.json og konfigurasjon), finn_bruk når et funn sier noe om hvor et navn brukes, og les_retningslinjer når et funn viser til en retningslinje.
 - Gi hvert funn én dom:
   - støttet: koden på den fil og linje viser det funnet sier.
   - ikke støttet: koden viser noe annet, linjen eller filen finnes ikke i PR-en, eller retningslinjen sier ikke det funnet påstår (sjekk seksjon og dato).
@@ -54,7 +54,7 @@ const kontrollnissen = {
 - Sjekk også at linjenummeret stemmer. Peker funnet på feil linje, men saken er riktig, si hvilken linje det skal være.
 - Sjekk til slutt at dommen henger sammen med funnene som er støttet.
 - Hvor alvorlig et funn er, og om det er smak, er ikke din jobb. Du sjekker bare om det stemmer.`,
-  verktøy: [lesDiff, lesFil, finnBruk, lesRetningslinjer],
+  verktøy: [lesPr, lesDiff, lesFil, finnBruk, lesRetningslinjer],
 };
 
 export const verksmester = {
