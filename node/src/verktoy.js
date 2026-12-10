@@ -158,6 +158,15 @@ export const lesRetningslinjer = {
   },
 };
 
+// Alle filene under data/repo/, som stier med / og sortert.
+function alleFiler() {
+  return fs
+    .readdirSync(REPO, { recursive: true })
+    .filter((f) => fs.statSync(path.join(REPO, f)).isFile())
+    .map((f) => f.split(path.sep).join('/'))
+    .sort();
+}
+
 export const lesFil = {
   definisjon: {
     name: 'les_fil',
@@ -171,11 +180,22 @@ export const lesFil = {
       required: ['fil'],
     },
   },
-  // TODO: Les filen fra data/repo/ (REPO over) og returner den med linjenummer
-  // foran hver linje, på samme form som les_diff («  12 | kode»). Stien kommer
-  // fra modellen, så sørg for at den ikke kan peke ut av data/repo/ (../ eller
-  // absolutt sti). Finnes ikke filen, kast en Error som lister filene som finnes.
-  kjør: null,
+  kjør: async ({ fil } = {}) => {
+    const sok = String(fil ?? '').trim().replace(/^\.\//, '');
+    const full = path.resolve(REPO, sok);
+    const rel = path.relative(REPO, full);
+    // Stien kommer fra modellen: den skal bli inne i data/repo/ og peke på en fil.
+    const utenfor = !sok || rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+    if (utenfor || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
+      throw new Error(`Fant ikke «${fil}» i kodeprosjektet. Filene som finnes: ${alleFiler().join(', ')}`);
+    }
+    return fs
+      .readFileSync(full, 'utf8')
+      .replace(/\n$/, '')
+      .split('\n')
+      .map((tekst, i) => `${String(i + 1).padStart(4)} | ${tekst}`)
+      .join('\n');
+  },
 };
 
 export const finnBruk = {
@@ -190,8 +210,17 @@ export const finnBruk = {
       required: ['navn'],
     },
   },
-  // TODO: Gå gjennom alle filene under data/repo/ (også undermapper) og returner
-  // hver linje som inneholder navn, som { fil, linje, tekst }, der fil er stien
-  // relativt til data/repo/. Ingen treff er et svar, ikke en feil.
-  kjør: null,
+  kjør: async ({ navn } = {}) => {
+    const sok = String(navn ?? '');
+    if (!sok.trim()) throw new Error('Tomt navn. Send f.eks. {"navn": "validerOnske"}.');
+    const treff = [];
+    for (const fil of alleFiler()) {
+      fs.readFileSync(path.join(REPO, fil), 'utf8')
+        .split('\n')
+        .forEach((tekst, i) => {
+          if (tekst.includes(sok)) treff.push({ fil, linje: i + 1, tekst: tekst.trim() });
+        });
+    }
+    return treff.length ? treff : `Ingen treff på «${navn}» i kodeprosjektet.`;
+  },
 };
