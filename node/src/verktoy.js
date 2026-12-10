@@ -171,12 +171,49 @@ export const lesFil = {
       required: ['fil'],
     },
   },
-  // TODO: Les filen fra data/repo/ (REPO over) og returner den med linjenummer
-  // foran hver linje, på samme form som les_diff («  12 | kode»). Stien kommer
-  // fra modellen, så sørg for at den ikke kan peke ut av data/repo/ (../ eller
-  // absolutt sti). Finnes ikke filen, kast en Error som lister filene som finnes.
-  kjør: null,
+  kjør: async ({ fil } = {}) => {
+    const sti = trygSti(fil);
+    let tekst = fs.readFileSync(sti, 'utf8');
+    if (tekst.endsWith('\n')) tekst = tekst.slice(0, -1);
+    return tekst
+      .split(/\r?\n/)
+      .map((linje, i) => `${String(i + 1).padStart(4)} |${linje ? ` ${linje}` : ''}`)
+      .join('\n');
+  },
 };
+
+// Alle filene i kodeprosjektet, som stier relativt til data/repo/ med /.
+function repoFiler() {
+  return fs
+    .readdirSync(REPO, { recursive: true, withFileTypes: true })
+    .filter((d) => d.isFile())
+    .map((d) => path.relative(REPO, path.join(d.parentPath ?? d.path, d.name)).split(path.sep).join('/'))
+    .sort();
+}
+
+// Stien kommer fra modellen. Den må peke på en fil inne i data/repo/: ingen ../,
+// ingen absolutt sti og ingen symlenke ut. Ellers, eller om filen ikke finnes,
+// kastes en Error som lister filene som finnes.
+function trygSti(fil) {
+  const s = String(fil ?? '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  const ikkeFunnet = () =>
+    new Error(`Fant ikke filen «${fil}» i kodeprosjektet. Filene som finnes: ${repoFiler().join(', ')}`);
+  if (!s || s.includes('\0') || path.isAbsolute(s) || /^[a-zA-Z]:/.test(s)) throw ikkeFunnet();
+  const innenfor = (p, rot) => {
+    const rel = path.relative(rot, p);
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) &&!path.isAbsolute(rel);
+  };
+  const sti = path.resolve(REPO, s);
+  if (!innenfor(sti, REPO)) throw ikkeFunnet();
+  let ekte;
+  try {
+    ekte = fs.realpathSync(sti);
+  } catch {
+    throw ikkeFunnet();
+  }
+  if (!innenfor(ekte, fs.realpathSync(REPO)) || !fs.statSync(ekte).isFile()) throw ikkeFunnet();
+  return ekte;
+}
 
 export const finnBruk = {
   definisjon: {
