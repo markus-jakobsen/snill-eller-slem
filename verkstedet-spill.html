@@ -85,6 +85,70 @@
   #slutt .rad { display: grid; grid-template-columns: auto auto; gap: 1vh 4vh; font-size: 2.4vh; text-align: left; margin: 3vh auto; }
   #slutt .rad b { color: #ffd166; text-align: right; }
   body.naerbilde #banner { opacity: 0; }
+  /* Velg PR (med demo/server.mjs) */
+  #pr-panel { position: absolute; left: 1.4vh; bottom: 1.2vh; z-index: 25; display: none; align-items: center; gap: 1vh; transition: opacity .4s; }
+  body.server #pr-panel { display: flex; }
+  #pr-panel, #velger, #slutt, .velgknapp, .startknapp { pointer-events: auto; }
+  body.naerbilde #pr-panel { opacity: 0; pointer-events: none; }
+  #leggtil { font: inherit; font-size: 1.7vh; color: #1a0f08; background: #ffd166; border: .25vh solid #b8962e; padding: .6vh 1.3vh; cursor: pointer; }
+  #leggtil:hover { background: #ffe29a; }
+  #kostatus:not(:empty) { font-size: 1.4vh; color: #ffd166; background: #2a1a0ecc; border: .2vh solid #6b4a2a; padding: .5vh 1vh; }
+  #velger { z-index: 30; background: radial-gradient(#24160cf4, #0b0705fd); }
+  #velger > div { width: 80%; max-width: 140vh; text-align: left; color: #f3e6cf; }
+  #velger-lukk { cursor: pointer; }
+  .velger-liste { display: grid; grid-template-columns: repeat(auto-fit, minmax(30%, 1fr)); gap: 1.6vh; }
+  .velgknapp { font: inherit; font-size: 2.6vh; animation: none; display: block; margin: 2vh auto 0; }
+  .velgknapp:hover { background: #ffe29a; }
+  .prkort { font: inherit; text-align: left; color: #f3e6cf; background: #2a1a0ecc; border: .3vh solid #6b4a2a; padding: 1.8vh; cursor: pointer; display: flex; flex-direction: column; gap: .8vh; min-height: 16vh; }
+  .prkort:hover, .prkort:focus { border-color: #ffd166; outline: none; transform: translateY(-.3vh); }
+  .prkort b { color: #ffd166; font-size: 3vh; font-weight: normal; }
+  .prkort .t { font-size: 1.7vh; line-height: 1.4; flex: 1; }
+  .prkort small { font-size: 1.25vh; color: #9b8bb0; }
+  .prkort .chip { align-self: flex-start; }
+  .prkort.opptatt { opacity: .55; cursor: default; }
+  /* Resultatsider */
+  #slutt { background: radial-gradient(#24160cf4, #0b0705fd); }
+  #slutt > div.res { width: 86%; max-width: 150vh; text-align: left; color: #f3e6cf; cursor: pointer; }
+  .res-inn { animation: sideInn .45s ease-out; }
+  @keyframes sideInn { from { opacity: 0; transform: translateX(4vh); } }
+  .res-topp { display: flex; justify-content: space-between; align-items: center; font-size: 1.6vh; color: #b8962e; letter-spacing: .3vh; }
+  .res-tittel { font-size: 4vh; color: #ffd166; margin: .6vh 0 2vh; line-height: 1.15; }
+  .res-tittel small { display: block; font-size: 1.8vh; color: #cdbb9b; letter-spacing: .1vh; margin-top: .6vh; }
+  .res-midt { display: grid; grid-template-columns: 28% 1fr; gap: 3vh; align-items: start; }
+  .res-dom { border: .8vh solid currentColor; transform: rotate(-6deg); padding: 1.8vh 1vh; text-align: center; background: #0d0a12aa; margin: 1.5vh 1vh 0; }
+  .res-dom b { display: block; font-size: 5.6vh; line-height: 1; text-transform: uppercase; }
+  .res-dom.lang b { font-size: 3vh; }
+  .res-dom small { display: block; font-size: 1.6vh; margin-top: 1vh; }
+  .snill { color: #3ccf6e; } .slem { color: #ff4d5e; } .usikker { color: #ffc145; }
+  .res-boks { background: #2a1a0ecc; border: .25vh solid #6b4a2a; padding: 1.4vh 1.8vh; }
+  .res-boks h3 { margin: 0 0 1vh; font-size: 1.5vh; color: #b8962e; letter-spacing: .2vh; font-weight: normal; }
+  .res-funn ul { list-style: none; margin: 0; padding: 0; font-size: 1.65vh; line-height: 1.55; }
+  .res-funn li { display: flex; gap: 1vh; align-items: baseline; }
+  .res-funn li span.t { flex: 1; }
+  .res-funn code { color: #9fd3ff; white-space: nowrap; font-family: inherit; }
+  .res-funn .prikk { width: 1vh; height: 1vh; flex: none; align-self: center; }
+  .kat { font-style: normal; font-size: 1.15vh; padding: 0 .6vh; border: .2vh solid; flex: none; }
+  .kat.maa { color: #ff4d5e; } .kat.bor { color: #ffc145; } .kat.funn { color: #9b8bb0; }
+  .res-merk { font-size: 1.35vh; color: #9b8bb0; margin-top: .8vh; }
+  .res-sammendrag { font-size: 1.6vh; color: #cdbb9b; line-height: 1.5; }
+  .res-nisser { display: grid; grid-template-columns: repeat(auto-fit, minmax(21%, 1fr)); gap: 1.2vh; margin-top: 2.2vh; }
+  .nk { border-left: .7vh solid var(--f); background: #1a110acc; padding: 1vh 1.3vh; font-size: 1.45vh; line-height: 1.5; }
+  .nk b { display: block; color: var(--f); font-size: 1.7vh; font-weight: normal; }
+  .nk em { font-style: normal; color: #cdbb9b; }
+  .res-fot { margin-top: 2.4vh; font-size: 1.3vh; color: #9b8bb0; display: flex; justify-content: space-between; align-items: center; }
+  .res-prikker i { display: inline-block; width: 1.1vh; height: 1.1vh; background: #5a4630; margin-left: .7vh; }
+  .res-prikker i.paa { background: #ffd166; }
+  .res-tall { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2vh; }
+  .res-tall div { background: #2a1a0ecc; border: .25vh solid #6b4a2a; padding: 1.3vh 1vh; text-align: center; }
+  .res-tall b { display: block; font-size: 3.8vh; color: #ffd166; font-weight: normal; }
+  .res-tall span { font-size: 1.35vh; color: #cdbb9b; }
+  .res-to { display: grid; grid-template-columns: 1.25fr 1fr; gap: 2vh; margin-top: 2vh; }
+  .rad-pr { display: flex; justify-content: space-between; align-items: center; gap: 1.2vh; font-size: 1.65vh; padding: .7vh 0; border-bottom: .2vh dashed #5a4630; }
+  .rad-pr:last-child { border-bottom: 0; }
+  .rad-pr .navn { flex: 1; } .rad-pr small { color: #9b8bb0; font-size: 1.25vh; margin-left: .8vh; }
+  .chip { font-size: 1.3vh; padding: .2vh .9vh; border: .2vh solid currentColor; text-transform: uppercase; white-space: nowrap; }
+  .pris { font-size: 1.65vh; margin-bottom: 1.3vh; } .pris:last-child { margin-bottom: 0; }
+  .pris small { display: block; color: #cdbb9b; font-size: 1.3vh; }
   #lydhint { position: absolute; right: 1.4vh; bottom: 1.2vh; font-size: 1.2vh; color: #9b8bb0; }
   #lydhint.av { font-size: 1.8vh; color: #ffd166; background: #2a1a0ecc; border: 0.25vh solid #b8962e; padding: 0.6vh 1.2vh; animation: blinkLyd 1.2s steps(2) infinite; }
   @keyframes blinkLyd { 50% { opacity: .55; } }
@@ -118,6 +182,15 @@
     <div id="stempel" class="pix"></div>
     <div id="nedtelling" class="pix"></div>
     <div id="lydhint" class="pix av">🔇 Klikk for lyd · M · R = reprise</div>
+    <div id="pr-panel" class="pix ingen-reprise"><button id="leggtil" class="pix" type="button">➕ Legg til PR</button><span id="kostatus"></span></div>
+    <div class="kort pix skjult ingen-reprise" id="velger" style="display:none">
+      <div>
+        <div class="res-topp"><span>📬 POSTKASSEN</span><span id="velger-lukk">✕ ESC</span></div>
+        <div class="res-tittel">Hvilken PR skal verkstedet ta?<small>Den legges i postkassen, og nissene går i gang med de ekte agentene. Flere PR-er står i kø.</small></div>
+        <div class="velger-liste" id="velger-liste"></div>
+        <div class="res-merk" id="velger-status"></div>
+      </div>
+    </div>
     <div class="kort pix" id="tittel">
       <div>
         <h1>Nisseverkstedet</h1>
@@ -127,12 +200,7 @@
       </div>
     </div>
     <div class="kort pix skjult" id="slutt" style="display:none">
-      <div>
-        <h1 id="slutt-tittel">Nivå fullført!</h1>
-        <h2 id="slutt-dom"></h2>
-        <div class="rad" id="slutt-rad"></div>
-        <div class="hint">R = reprise</div>
-      </div>
+      <div class="res" id="slutt-innhold"></div>
     </div>
   </div>
 </div>
@@ -1400,23 +1468,189 @@ function dom(tekst) {
   else if (klasse === 'snill') { verden.slede.gaveVenter = verden.storPakke || '#d6303f'; verden.storPakke = null; konfetti(10, 2, 3, 60); }
   else konfetti(10, 2, 3, 20);
   ferdigTid = t();
-  setTimeout(() => visSlutt(ord, klasse), Math.max(3500, 5500 / FART));
+  setTimeout(() => visSlutt(), Math.max(3500, 5500 / FART));
 }
-function visSlutt(ord, klasse) {
+// ======================================================================
+// Resultatsider: én side per PR i kjøringen, og en side for hele kjøringen
+// ======================================================================
+const DOM_TEKST = { snill: 'kan godkjennes', slem: 'må fikses først', usikker: 'et menneske må se på den' };
+const DOM_RE = /dom(?:men)?\s*(?:er)?\s*:?\s*\**\s*(snill|slem|sjekkes to ganger)/i;
+const FIL_RE = /([\w./-]+\.(?:js|mjs|cjs|ts|json|md|css|html|sql|ya?ml))(?::(\d+(?:[-–]\d+)?))?/;
+const HISTORIKK = 'nisseverksted-historikk';
+function domFra(tekst) {
+  const m = DOM_RE.exec(tekst || '') || /\*\*\s*(snill|slem|sjekkes to ganger)\s*\*\*/i.exec(tekst || '');
+  const ord = m ? m[1].toLowerCase() : null;
+  return { ord, klasse: ord === 'snill' ? 'snill' : ord === 'slem' ? 'slem' : 'usikker' };
+}
+function prNr(tekst) { const m = /PR\s*#?\s*(\d{2,5})\b/i.exec(tekst || ''); return m ? m[1] : null; }
+const renMd = (x) => String(x ?? '').replace(/[*`#>_]/g, '').replace(/\s+/g, ' ').trim();
+
+// Funn med fil og linje, fra punktlister eller tabeller i dommen. Overskrifter gir kategori.
+function funnFra(tekst) {
+  const ut = []; let kategori = 'funn';
+  for (const rå of String(tekst || '').split('\n')) {
+    const l = rå.trim();
+    if (!l || /^\|?\s*:?-{3}/.test(l)) continue;
+    const harFil = FIL_RE.test(l);
+    if (!harFil && (/^#+\s/.test(l) || /^\*\*[^|]*\*\*\s*:?$/.test(l))) {
+      if (/må|alvorl|blokker|kritisk/i.test(l)) kategori = 'maa';
+      else if (/bør|smak|forslag|mindre|kan /i.test(l)) kategori = 'bor';
+      continue;
+    }
+    if (!harFil) continue;
+    const m = FIL_RE.exec(l);
+    let t;
+    if (l.startsWith('|')) {
+      t = l.split('|').map(renMd).filter((c) => c && !FIL_RE.test(c) && !/^\d+$/.test(c) && !/nissen$/i.test(c)).join(' — ');
+    } else {
+      t = renMd(l.replace(m[0], '')).replace(/^[\d.)\-–:\s]+/, '').replace(/^[:—–-]\s*/, '');
+    }
+    const hvem = ((l.match(/(sikkerhets|lesbarhets|test|kontroll)nissen/i) || [])[0] || '').toLowerCase();
+    t = t.replace(/\(?\b(sikkerhets|lesbarhets|test|kontroll)nissen\b\)?/ig, '').replace(/\s+([,.])/g, '$1').trim();
+    ut.push({ fil: m[1].split('/').pop(), linje: m[2] || '', tekst: kort(t, 78), hvem, kategori });
+  }
+  return ut;
+}
+function tittelFor(nr, ...tekster) {
+  for (const t of tekster) {
+    const m = new RegExp(`PR\\s*#?\\s*${nr}\\s*[:—–-]\\s*([^\\n*#|]+)`, 'i').exec(t || '');
+    if (m) return renMd(m[1]).replace(/[.:]$/, '');
+  }
+  return '';
+}
+function lagResultat(hs) {
+  const start = hs.find((h) => h.type === 'start' && h.niva === 0) || hs[0] || {};
+  const ferdig = [...hs].reverse().find((h) => h.type === 'ferdig') || {};
+  const hoved = prNr(start.tekst) || prNr(ferdig.tekst);
+  const ag = new Map();
+  const A = (n) => { if (!ag.has(n)) ag.set(n, { navn: n, ikon: '🧝', verktoy: 0, tokens: 0, start: null, slutt: null, tildelt: null, pr: null, status: null, svar: '' }); return ag.get(n); };
+  const prs = [];
+  const nyPr = (n) => { if (n && !prs.includes(n)) prs.push(n); };
+  nyPr(hoved);
+  for (const h of hs) {
+    if (!h.agent) continue;
+    const a = A(h.agent);
+    if (h.type === 'start') { a.ikon = h.ikon || a.ikon; if (a.start === null) a.start = h.ms; a.mester = h.niva === 0; if (!a.mester) a.pr = a.pr || prNr(h.tekst); }
+    else if (h.type === 'tenker') a.tokens += (h.inn || 0) + (h.ut || 0);
+    else if (h.type === 'verktoy') { a.verktoy++; const p = /"pr\\?"\s*:\s*\\?"?(\d+)/.exec(h.input || ''); if (p && a.mester) nyPr(p[1]); }
+    else if (h.type === 'oppdrag') { const m = A(h.til); m.pr = prNr(h.tekst) || m.pr; if (m.tildelt === null) m.tildelt = h.ms; nyPr(m.pr); }
+    else if (h.type === 'svar') { a.slutt = h.ms; a.status = h.stoppet; a.svar = h.tekst || ''; }
+    else if (h.type === 'ferdig') { a.slutt = h.ms; a.status = h.stoppet; }
+  }
+  // PR-er dommen selv tar stilling til
+  (ferdig.tekst || '').replace(/PR\s*#?\s*(\d{2,5})\b/gi, (_, n) => nyPr(n));
+  if (!prs.length) prs.push('?');
+  const dom = ferdig.tekst || '';
+  const nisser = [...ag.values()].filter((a) => !a.mester);
+  const avvistI = (a) => { const m = /AVVIST\s*(\d+)/i.exec(a.svar) || /strøk\s+(\d+)/i.exec(a.svar) || /(\d+)\s+påstand/i.exec(a.svar); return m ? Number(m[1]) : 0; };
+  // Dommen deles opp der hver PR nevnes første gang (når kjøringen dekker flere).
+  const deler = {};
+  if (prs.length > 1) {
+    const pos = prs.map((n) => ({ n, i: dom.search(new RegExp(`PR\\s*#?\\s*${n}\\b`, 'i')) })).filter((p) => p.i >= 0).sort((x, y) => x.i - y.i);
+    pos.forEach((p, k) => { deler[p.n] = dom.slice(p.i, k + 1 < pos.length ? pos[k + 1].i : dom.length); });
+  }
+  const sider = prs.map((nr) => {
+    const del = deler[nr] || dom;
+    const d = domFra(del).ord ? domFra(del) : domFra(dom);
+    const mine = nisser.filter((a) => (a.pr || hoved || prs[0]) === nr);
+    const funn = funnFra(del);
+    const sammendrag = kort(del.split('\n').map((l) => l.trim()).filter((l) => l && !/^#|^\||dom\s*:/i.test(l) && !FIL_RE.test(l) && !/^\*\*[^*]+\*\*$/.test(l)).slice(0, 2).join(' '), 220);
+    return {
+      nr, dom: d, funn, sammendrag, kuttet: /…$/.test(del.trim()),
+      tittel: tittelFor(nr, dom, start.tekst, ...mine.map((a) => a.svar)),
+      nisser: mine, avvist: mine.reduce((sum, a) => sum + (/kontroll/i.test(a.navn) ? avvistI(a) : 0), 0),
+    };
+  });
+  const sisteMs = hs.length ? hs[hs.length - 1].ms : 0;
+  const maks = (f) => nisser.filter((a) => f(a) > 0).sort((x, y) => f(y) - f(x))[0];
+  const raskest = nisser.filter((a) => a.slutt !== null && a.tildelt !== null).sort((x, y) => (x.slutt - x.tildelt) - (y.slutt - y.tildelt))[0];
+  return {
+    sider, sisteMs, nisser, mester: [...ag.values()].find((a) => a.mester),
+    priser: [
+      maks((a) => a.verktoy) && ['🏅', 'Flittigste nisse', maks((a) => a.verktoy), `${maks((a) => a.verktoy).verktoy} verktøykall`],
+      maks((a) => a.tokens) && ['🪙', 'Tokenslukeren', maks((a) => a.tokens), `${tusen(maks((a) => a.tokens).tokens)} tokens`],
+      raskest && ['⚡', 'Raskest i mål', raskest, `levert etter ${klokke(raskest.slutt - raskest.tildelt)}`],
+    ].filter(Boolean),
+    signatur: `${start.tekst || ''}|${hs.length}|${sisteMs}`,
+  };
+}
+// Ekte kjøringer (ikke eksempellogg) huskes i nettleseren, så PR-tavla viser alle PR-ene fra i dag.
+function lesHistorikk() { try { return JSON.parse(localStorage.getItem(HISTORIKK) || '[]'); } catch { return []; } }
+function lagreHistorikk(r) {
+  if (params.has('logg')) return;
+  try {
+    const h = lesHistorikk().filter((x) => x.signatur !== r.signatur);
+    h.push({ signatur: r.signatur, tid: Date.now(), prs: r.sider.map((p) => ({ nr: p.nr, tittel: p.tittel, ord: p.dom.ord, klasse: p.dom.klasse, funn: p.funn.length })) });
+    localStorage.setItem(HISTORIKK, JSON.stringify(h.slice(-30)));
+  } catch {}
+}
+let resultat = null, side = 0, sideTimer = null;
+const resultatSynlig = () => $('slutt').style.display !== 'none' && !!resultat;
+function visSlutt() {
+  resultat = lagResultat(sett);
+  lagreHistorikk(resultat);
+  side = 0; tegnSide();
   const s = $('slutt');
-  $('slutt-dom').textContent = `Dom: ${ord || 'ukjent'}`;
-  $('slutt-dom').style.color = { snill: '#3ccf6e', slem: '#ff4d5e', usikker: '#ffc145' }[klasse];
-  const rader = [
-    ['Tid', klokke(teller.ms)], ['Nisser i arbeid', teller.nisser], ['Oppdrag delt ut', teller.oppdrag],
-    ['Verktøykall', teller.verktoy], ['Pakker levert', teller.levert], ['Tokens', tusen(teller.tokens)],
-  ];
-  if (teller.avvist) rader.push(['Påstander strøket av kontrollnissen', teller.avvist]);
-  if (teller.github) rader.push(['Kommentarer på GitHub', teller.github]);
-  $('slutt-rad').innerHTML = rader.map(([k, v]) => `<span>${k}</span><b>${v}</b>`).join('');
   s.style.display = ''; requestAnimationFrame(() => s.classList.remove('skjult'));
   $('stempel').classList.remove('vis');
   lyd('seier');
+  clearInterval(sideTimer);
+  sideTimer = setInterval(() => { if (side < antallSider() - 1) { side++; tegnSide(); lyd('mynt', { tonehoyde: 4 }); } else clearInterval(sideTimer); }, 9000);
 }
+const antallSider = () => (resultat ? resultat.sider.length + 1 : 0);
+function bladTil(ny) {
+  if (!resultat) return;
+  clearInterval(sideTimer);
+  const n = Math.max(0, Math.min(antallSider() - 1, ny));
+  if (n !== side) { side = n; tegnSide(); lyd('mynt', { tonehoyde: 4 }); }
+}
+function nisseKort(a) {
+  const f = FARGER[a.navn] || '#ff9f1c';
+  const tid = a.slutt !== null ? klokke(a.slutt - (a.tildelt ?? a.start ?? 0)) : '–';
+  const status = a.status === 'feil' ? '⚠ feilet' : (a.status && a.status !== 'ferdig' && a.status !== 'end_turn') ? `⏱ stoppet (${esc(a.status)})` : a.slutt !== null ? '✅ levert' : '… jobber';
+  return `<div class="nk" style="--f:${f}"><b>${esc(a.ikon)} ${esc(a.navn)}</b>${a.verktoy} verktøykall · ${tusen(a.tokens)} 🪙 · ${tid}<br><em>${status}</em></div>`;
+}
+function tegnSide() {
+  const r = resultat, n = antallSider();
+  const prikker = Array.from({ length: n }, (_, i) => `<i class="${i === side ? 'paa' : ''}"></i>`).join('');
+  const fot = `<div class="res-fot"><span>→ / klikk = neste · ← = tilbake · R = reprise${side === n - 1 ? ' · C = tøm PR-tavla' : ''}</span><span class="res-prikker">${prikker}</span></div>`;
+  let html;
+  if (side < r.sider.length) {
+    const p = r.sider[side], k = p.dom.klasse;
+    const funn = p.funn.slice(0, 6).map((f) => `<li><i class="kat ${f.kategori}">${{ maa: 'MÅ', bor: 'BØR', funn: 'FUNN' }[f.kategori]}</i><code>${esc(f.fil)}${f.linje ? ':' + esc(f.linje) : ''}</code><span class="t">${esc(f.tekst)}</span>${f.hvem ? `<i class="prikk" style="background:${FARGER[f.hvem] || '#9b8bb0'}" title="${esc(f.hvem)}"></i>` : ''}</li>`).join('');
+    const merk = [p.funn.length > 6 ? `+ ${p.funn.length - 6} funn til` : '', p.kuttet ? 'dommen er forkortet i loggen' : ''].filter(Boolean).join(' · ');
+    const ekstra = [p.avvist ? `✖ ${p.avvist} påstander strøket av kontrollnissen` : '', r.sider.length === 1 && teller.github ? `🛷 ${teller.github} kommentarer postet på GitHub` : ''].filter(Boolean).join(' · ');
+    html = `<div class="res-topp"><span>RESULTAT · PR #${esc(p.nr)}</span><span>${side + 1} / ${n}</span></div>
+      <div class="res-tittel">${esc(p.tittel || `PR #${p.nr}`)}<small>${ekstra || `${p.nisser.length} nisser jobbet med denne PR-en`}</small></div>
+      <div class="res-midt">
+        <div class="res-dom ${k}${p.dom.ord === 'sjekkes to ganger' ? ' lang' : ''}"><b>${esc(p.dom.ord || '?')}</b><small>${DOM_TEKST[k]}</small></div>
+        <div class="res-boks res-funn"><h3>FUNN MED FIL OG LINJE</h3>${funn ? `<ul>${funn}</ul>` : `<div class="res-sammendrag">${esc(p.sammendrag || 'Ingen funn med fil og linje i dommen.')}</div>`}${merk ? `<div class="res-merk">${esc(merk)}</div>` : ''}</div>
+      </div>
+      <div class="res-nisser">${p.nisser.map(nisseKort).join('') || '<div class="nk" style="--f:#9b8bb0">Verksmesteren jobbet alene.</div>'}</div>${fot}`;
+  } else {
+    const idag = new Date().toDateString();
+    const tidligere = new Map();
+    lesHistorikk().filter((x) => new Date(x.tid).toDateString() === idag && x.signatur !== r.signatur)
+      .forEach((x) => x.prs.forEach((p) => tidligere.set(p.nr, { ...p, tid: x.tid })));
+    r.sider.forEach((p) => tidligere.delete(p.nr));
+    const rad = (nr, tittel, ord, klasse, under) => `<div class="rad-pr"><span class="navn">#${esc(nr)} ${esc(kort(tittel || '', 34))}<small>${under}</small></span><span class="chip ${klasse}">${esc(ord || '?')}</span></div>`;
+    const rader = r.sider.map((p) => rad(p.nr, p.tittel, p.dom.ord, p.dom.klasse, 'denne kjøringen'))
+      .concat([...tidligere.values()].sort((x, y) => x.nr - y.nr).map((p) => rad(p.nr, p.tittel, p.ord, p.klasse, `tidligere i dag ${new Date(p.tid).toTimeString().slice(0, 5)}`))).join('');
+    const tall = [
+      ['⏱', klokke(teller.ms || r.sisteMs), 'tid'], ['🧝', teller.nisser, 'nisser i arbeid'], ['📦', teller.oppdrag, 'oppdrag delt ut'], ['🔧', teller.verktoy, 'verktøykall'],
+      ['🪙', tusen(teller.tokens), 'tokens'], ['🔍', r.sider.reduce((s2, p) => s2 + p.funn.length, 0), 'funn med fil og linje'],
+      ['✖', teller.avvist, 'påstander strøket'], ['🛷', teller.github, 'kommentarer på GitHub'],
+    ].map(([i, v, t]) => `<div><b>${i} ${v}</b><span>${t}</span></div>`).join('');
+    const priser = r.priser.map(([i, t, a, hva]) => `<div class="pris">${i} ${t}: <span style="color:${FARGER[a.navn] || '#ffd166'}">${esc(a.ikon)} ${esc(a.navn)}</span><small>${esc(hva)}</small></div>`).join('') || '<div class="pris">Ingen nisser å kåre denne gangen.</div>';
+    html = `<div class="res-topp"><span>RESULTAT · HELE KJØRINGEN</span><span>${side + 1} / ${n}</span></div>
+      <div class="res-tittel">Verkstedet er ferdig for denne gang<small>${r.sider.length === 1 ? '1 PR' : `${r.sider.length} PR-er`} gjennomgått · ${teller.levert} pakker levert mellom nissene</small></div>
+      <div class="res-tall">${tall}</div>
+      <div class="res-to"><div class="res-boks"><h3>PR-TAVLA</h3>${rader}</div><div class="res-boks"><h3>KÅRINGER</h3>${priser}</div></div>${fot}`;
+  }
+  const el = $('slutt-innhold');
+  el.innerHTML = `<div class="res-inn">${html}</div>`;
+}
+
 
 // ======================================================================
 // DOM-hjelpere: billetter, bobler, flytetekst, banner
@@ -1624,18 +1858,97 @@ function lesLoggNaa() {
 }
 let forstePoll = true;
 async function poll() {
-  if (replay) return;
+  if (params.has('replay')) return;
   const nye = await lesLogg();
   if (forstePoll) {
     forstePoll = false;
     // En ferdig kjøring fra før: ikke spill den, vent på neste (R spiller den av)
-    if (nye.some((h) => h.type === 'ferdig')) { sett = nye; vist = nye.length; $('tittelhint').textContent = 'Forrige kjøring ligger klar · R = reprise · eller start en ny: npm start'; visStartknapp(); return; }
+    if (nye.some((h) => h.type === 'ferdig')) { sett = nye; vist = nye.length; forrigeKlar = true; oppdaterTittelhint(); visStartknapp(); return; }
   }
   if (!nye.length) return;
-  const ny = nye.length < sett.length || (sett[0] && nye[0].tekst !== sett[0].tekst);
+  // Ny kjøring = fila er startet på nytt (kortere, eller andre hendelser i starten enn det vi har).
+  const ny = nye.length < sett.length || (sett[0] && nye[0].tekst !== sett[0].tekst)
+    || nye.some((h, i) => i < sett.length && (h.ms !== sett[i].ms || h.type !== sett[i].type));
+  if (replay) {
+    // En reprise startet med klikk viker for en ny, ekte kjøring.
+    if (!ny) return;
+    replay = false; spiller = false; nullstill(); sett = nye; return;
+  }
   if (ny) nullstill();
   sett = nye;
 }
+// ======================================================================
+// Velg PR selv: med demo/server.mjs kan PR-er legges i kø fra spillet (P eller ➕-knappen)
+// ======================================================================
+let prer = [], serverStatus = null, forrigeKlar = false;
+function oppdaterTittelhint() {
+  const server = document.body.classList.contains('server');
+  $('tittelhint').textContent = [
+    forrigeKlar ? 'Forrige kjøring ligger klar · R = reprise' : '',
+    server ? '➕ Legg til PR (P) for å starte verkstedet' : (forrigeKlar ? 'eller start en ny: npm start' : 'Start verkstedet i terminalen: npm start'),
+  ].filter(Boolean).join(' · ');
+}
+async function sjekkServer() {
+  try {
+    const r = await fetch('api/prer', { cache: 'no-store' });
+    if (!r.ok) return;
+    prer = await r.json();
+    if (!Array.isArray(prer) || !prer.length) return;
+    document.body.classList.add('server');
+    oppdaterTittelhint();
+    // Stor knapp på tittelkortet også
+    const k = document.createElement('button');
+    k.type = 'button'; k.className = 'startknapp pix ingen-reprise velgknapp'; k.textContent = '➕ Velg en PR';
+    k.addEventListener('click', (e) => { e.stopPropagation(); aapneVelger(); try { if (!Lyd.paa) { Lyd.slaaPaa(); Lyd.musikk(true); } } catch {} oppdaterLydhint(); });
+    document.querySelector('#tittel .blink').after(k);
+    oppdaterStatus(); setInterval(oppdaterStatus, 2000);
+  } catch {}
+}
+async function oppdaterStatus() {
+  try { serverStatus = await (await fetch('api/status', { cache: 'no-store' })).json(); } catch { return; }
+  const st = serverStatus, deler = [];
+  if (st.kjorer) deler.push(`▶ #${st.kjorer.nr} pågår`);
+  if (st.ko.length) deler.push(`i kø: ${st.ko.map((n) => '#' + n).join(', ')}${st.nesteOm ? ` · starter om ${Math.ceil(st.nesteOm / 1000)} s` : ''}`);
+  if (st.feil) deler.push(`⚠ ${st.feil}`);
+  $('kostatus').textContent = deler.join(' · ');
+  if (velgerApen()) tegnVelger();
+}
+const velgerApen = () => $('velger').style.display !== 'none';
+function tegnVelger() {
+  const st = serverStatus || { ko: [] };
+  const idag = new Date().toDateString(), sist = new Map();
+  lesHistorikk().filter((x) => new Date(x.tid).toDateString() === idag).forEach((x) => x.prs.forEach((p) => sist.set(String(p.nr), p)));
+  $('velger-liste').innerHTML = prer.map((p) => {
+    const pagar = st.kjorer && st.kjorer.nr === p.nr, iKo = st.ko.includes(p.nr), h = sist.get(p.nr);
+    const merke = pagar ? '<span class="chip usikker">pågår nå</span>' : iKo ? '<span class="chip usikker">i kø</span>' : h ? `<span class="chip ${h.klasse}">${esc(h.ord || '?')} i dag</span>` : '';
+    return `<button class="prkort pix${pagar || iKo ? ' opptatt' : ''}" type="button" data-pr="${esc(p.nr)}"><b>PR #${esc(p.nr)}</b><span class="t">${esc(p.tittel)}</span><small>${esc(p.gren)} → main</small>${merke}</button>`;
+  }).join('');
+  $('velger-status').textContent = $('kostatus').textContent || 'Ingen PR-er i kø.';
+}
+function aapneVelger() {
+  if (!document.body.classList.contains('server')) return;
+  tegnVelger();
+  const v = $('velger'); v.style.display = ''; requestAnimationFrame(() => v.classList.remove('skjult'));
+  lyd('fang');
+}
+function lukkVelger() { const v = $('velger'); v.classList.add('skjult'); v.style.display = 'none'; }
+async function leggTilPr(nr) {
+  try {
+    const r = await fetch('api/kjor', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pr: nr }) });
+    const svar = await r.json();
+    if (!r.ok) { $('velger-status').textContent = `⚠ ${svar.feil || 'Klarte ikke å legge til PR-en.'}`; return; }
+    lukkVelger(); lyd('levert'); banner(`📬 PR #${nr} lagt i postkassen`);
+    oppdaterStatus();
+  } catch { $('velger-status').textContent = '⚠ Fant ikke serveren (node demo/server.mjs).'; }
+}
+$('leggtil').addEventListener('click', (e) => { e.stopPropagation(); velgerApen() ? lukkVelger() : aapneVelger(); });
+$('velger-lukk').addEventListener('click', (e) => { e.stopPropagation(); lukkVelger(); });
+$('velger-liste').addEventListener('click', (e) => {
+  const k = e.target.closest('.prkort'); if (!k || k.classList.contains('opptatt')) return;
+  e.stopPropagation(); leggTilPr(k.dataset.pr);
+});
+$('velger').addEventListener('click', (e) => { if (e.target === $('velger')) lukkVelger(); });
+
 // Første reprise venter på et klikk/tastetrykk på tittelkortet, så lyd og musikk faktisk får spille.
 let ventetPaaStart = false, repriseKlar = false;
 function visStartknapp() {
@@ -1705,6 +2018,7 @@ function nullstill() {
   sett = []; vist = 0; ferdigTid = null; loggKlokke = 0; spiller = false;
   Object.assign(kamera, { z: 1, x: BW / 2, y: BH / 2, fokus: null, blokk: false, antall: 0, naer: 0, sistMs: -1e9, reservert: false, kaffeVist: false, hold: false });
   document.body.classList.remove('naerbilde');
+  clearInterval(sideTimer); resultat = null;
   $('stempel').className = 'pix'; const s = $('slutt'); s.classList.add('skjult'); s.style.display = 'none';
   $('prnavn').textContent = 'Venter på PR …';
 }
@@ -1730,6 +2044,13 @@ function oppdaterLydhint() {
   el.classList.toggle('av', !paa);
 }
 addEventListener('keydown', (e) => {
+  if (velgerApen()) { if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') lukkVelger(); return; }
+  if ((e.key === 'p' || e.key === 'P') && document.body.classList.contains('server')) { aapneVelger(); try { if (!Lyd.paa) { Lyd.slaaPaa(); Lyd.musikk(true); } } catch {} oppdaterLydhint(); return; }
+  if (resultatSynlig()) {
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); bladTil(side + 1); return; }
+    if (e.key === 'ArrowLeft') { bladTil(side - 1); return; }
+    if ((e.key === 'c' || e.key === 'C') && side === antallSider() - 1) { try { localStorage.removeItem(HISTORIKK); } catch {} tegnSide(); return; }
+  }
   if (e.key === 'r' || e.key === 'R') { ventetPaaStart = true; spillAv(); }
   try {
     if (e.key === 'm' || e.key === 'M') { if (Lyd.veksle()) Lyd.musikk(true); }
@@ -1737,14 +2058,16 @@ addEventListener('keydown', (e) => {
   } catch {}
   oppdaterLydhint();
 });
-addEventListener('click', () => {
-  if (repriseKlar && !replay && !$('tittel').classList.contains('skjult')) { repriseKlar = false; ventetPaaStart = true; spillAv(); }
+$('slutt').addEventListener('click', () => { if (resultatSynlig()) bladTil(side + 1 < antallSider() ? side + 1 : side); });
+addEventListener('click', (e) => {
+  if (!e.target.closest('.ingen-reprise') && repriseKlar && !replay && !$('tittel').classList.contains('skjult')) { repriseKlar = false; ventetPaaStart = true; spillAv(); }
   try { if (!Lyd.paa) { Lyd.slaaPaa(); Lyd.musikk(true); } } catch {} oppdaterLydhint(); });
 
 tilpass();
 tegnRom();
 requestAnimationFrame(ramme_);
 if (replay) spillAv(); else { setInterval(poll, 1000); poll(); }
+sjekkServer();
 </script>
 </body>
 </html>
