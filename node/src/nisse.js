@@ -10,6 +10,26 @@ import { kjørAgent } from './agent.js';
 // oppsett: { navn, ikon, system, verktøy }, der ikon er valgfritt. Uten system
 //   er nissen en stub, og da sendes den ikke til modellen, akkurat som verktøy
 //   med kjør: null.
+// Låser et verktøy med pr-parameter til én pull request. Nissen ser ikke pr i
+// skjemaet, og et pr den likevel sender, overstyres. Da kan ikke en nisse lese
+// en annen PR, verken fordi nummeret mangler (og les_diff faller tilbake til
+// #212) eller fordi den gjetter feil.
+export function bindPr(verktøy, pr) {
+  const skjema = verktøy.definisjon.input_schema ?? {};
+  if (!verktøy.kjør || !skjema.properties || !('pr' in skjema.properties)) return verktøy;
+  const { pr: _, ...properties } = skjema.properties;
+  const required = (skjema.required ?? []).filter((k) => k !== 'pr');
+  return {
+    ...verktøy,
+    definisjon: {
+      ...verktøy.definisjon,
+      description: `${verktøy.definisjon.description.replace(/\s*Uten pr: #\d+\./g, '')} Gjelder alltid PR #${pr}.`,
+      input_schema: { ...skjema, properties, ...(required.length ? { required } : {}) },
+    },
+    kjør: async (input = {}) => verktøy.kjør({ ...input, pr }),
+  };
+}
+
 export function nisse(verktøynavn, beskrivelse, oppsett) {
   return {
     definisjon: {
@@ -18,6 +38,10 @@ export function nisse(verktøynavn, beskrivelse, oppsett) {
       input_schema: {
         type: 'object',
         properties: {
+          pr: {
+            type: 'number',
+            description: 'Nummeret på pull requesten nissen skal se på, f.eks. 213. Nissens verktøy leser bare denne PR-en.',
+          },
           oppdrag: {
             type: 'string',
             description:
@@ -25,12 +49,17 @@ export function nisse(verktøynavn, beskrivelse, oppsett) {
               'så ta med navn, perioder, hva du vil ha tilbake og i hvilken form.',
           },
         },
-        required: ['oppdrag'],
+        required: ['pr', 'oppdrag'],
       },
     },
     kjør: oppsett.system
-      ? async ({ oppdrag }) => {
-          const svar = await kjørAgent({ ikon: '🧝', ...oppsett, oppgave: oppdrag });
+      ? async ({ pr, oppdrag }) => {
+          const svar = await kjørAgent({
+            ikon: '🧝',
+            ...oppsett,
+            verktøy: (oppsett.verktøy ?? []).map((v) => bindPr(v, pr)),
+            oppgave: `Pull request #${pr}.\n\n${oppdrag}`,
+          });
           // Verksmesteren må få vite at nissen ikke ble ferdig, ellers tror den
           // at et halvt svar er hele svaret.
           if (svar.stoppet) {
