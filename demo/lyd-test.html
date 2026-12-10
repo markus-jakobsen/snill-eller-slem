@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<title>Lydtest - spill-lyd.js</title>
+<style>
+  body { font-family: monospace; background: #1b1b2f; color: #eee; padding: 20px; }
+  button { margin: 4px; padding: 8px 12px; font-family: inherit; cursor: pointer; }
+  label { margin-right: 16px; }
+</style>
+</head>
+<body>
+<h1>Lydtest</h1>
+<p>
+  <label>Volum <input id="volum" type="range" min="0" max="1" step="0.05" value="0.35"></label>
+  <label>Tonehoyde <input id="tone" type="number" min="-12" max="12" value="0" style="width:4em"></label>
+  <button id="av">Lyd av</button>
+</p>
+<p>
+  <label>Musikkvolum <input id="mvolum" type="range" min="0" max="0.5" step="0.01" value="0.12"></label>
+  <button id="musikk">Musikk pa/av</button>
+  <button id="duck">Duck pa/av</button>
+  <span id="status"></span>
+</p>
+<div id="knapper"></div>
+<script src="spill-lyd.js"></script>
+<script>
+  var navn = ['start', 'nedtelling', 'kjor', 'pakke', 'kast', 'fang', 'steg', 'verktoy', 'hammer',
+    'mynt', 'levert', 'avvist', 'github', 'stempel_slem', 'stempel_snill', 'stempel_usikker', 'seier',
+    'telefon', 'opp', 'bjeller', 'zoom_inn', 'zoom_ut', 'krampus'];
+  var musikkPaa = false, duckPaa = false;
+  function visStatus() {
+    document.getElementById('status').textContent = 'musikk: ' + (musikkPaa ? 'pa' : 'av') + ', duck: ' + (duckPaa ? 'pa' : 'av');
+  }
+  document.getElementById('mvolum').oninput = function () { Lyd.musikkVolum = Number(this.value); };
+  document.getElementById('musikk').onclick = function () {
+    Lyd.slaaPaa();
+    Lyd.musikkVolum = Number(document.getElementById('mvolum').value);
+    musikkPaa = Lyd.musikk(!musikkPaa);
+    visStatus();
+  };
+  document.getElementById('duck').onclick = function () { duckPaa = Lyd.duck(!duckPaa); visStatus(); };
+  visStatus();
+  var boks = document.getElementById('knapper');
+  navn.forEach(function (n) {
+    var b = document.createElement('button');
+    b.textContent = n;
+    b.onclick = function () {
+      Lyd.slaaPaa();
+      Lyd.volum = Number(document.getElementById('volum').value);
+      Lyd.spill(n, { tonehoyde: Number(document.getElementById('tone').value) });
+    };
+    boks.appendChild(b);
+  });
+  document.getElementById('av').onclick = function () { Lyd.slaaAv(); musikkPaa = false; visStatus(); };
+</script>
+</body>
+</html>
