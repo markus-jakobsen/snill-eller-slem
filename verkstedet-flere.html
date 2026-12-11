@@ -207,10 +207,19 @@ $('alle').addEventListener('click', async () => {
 $('lukk').addEventListener('click', lukk);
 $('velger').addEventListener('click', (e) => { if (e.target === $('velger')) lukk(); });
 $('leggtil').addEventListener('click', aapne);
+let bekreftTil = 0;
 $('nullstill').addEventListener('click', async () => {
-  const aktive = status.kjorer.length + status.ko.length;
-  if (aktive && !confirm(`Stoppe ${aktive} PR-er som kjører eller venter, og starte helt på nytt?`)) return;
-  try { await post('api/nullstill', {}); } catch { $('status').textContent = '⚠ Fant ikke serveren'; return; }
+  const aktive = status.kjorer.length + status.ko.length, knapp = $('nullstill');
+  // Med kjøringer i gang må det klikkes to ganger (en nettleserdialog kan være blokkert).
+  if (aktive && Date.now() > bekreftTil) {
+    bekreftTil = Date.now() + 4000;
+    knapp.textContent = `↺ Stopp ${aktive} og nullstill? Klikk igjen`;
+    setTimeout(() => { if (Date.now() >= bekreftTil) knapp.textContent = '↺ Nullstill'; }, 4100);
+    return;
+  }
+  bekreftTil = 0; knapp.textContent = '↺ Nullstiller …';
+  try { await post('api/nullstill', {}); } catch { knapp.textContent = '↺ Nullstill'; $('status').textContent = '⚠ Fant ikke serveren (node demo/server.mjs)'; return; }
+  knapp.textContent = '↺ Nullstill';
   for (const f of fliser.values()) f.el.remove();
   fliser.clear(); fjernet.clear(); fokus = null;
   try { localStorage.removeItem(HISTORIKK); } catch {}

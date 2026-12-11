@@ -154,8 +154,18 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.error(`\n⚠ Port ${PORT} er opptatt: verkstedet kjører trolig allerede i et annet vindu.`);
+    console.error(`  Åpne http://127.0.0.1:${PORT}/ , eller stopp den andre med Ctrl+C der.`);
+    console.error('  Vil du kjøre to samtidig: sett en annen port, f.eks. $env:PORT=8766 i PowerShell.\n');
+    process.exit(1);
+  }
+  throw e;
+});
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`🎅 Verkstedet: http://127.0.0.1:${PORT}/`);
+  console.log('   Stopp serveren med Ctrl+C her (pågående kjøringer stoppes også).');
   console.log(`   PR-er: ${prListe().map((p) => '#' + p.nr).join(', ') || '(ingen funnet i data/pr)'} · høyst ${MAKS_SAMTIDIG} samtidig · velg med ➕`);
   if (UTEN_API) console.log('   DEMO_UTEN_API: spiller av demo/eksempel-logg.js, ingen API-kall');
 });
